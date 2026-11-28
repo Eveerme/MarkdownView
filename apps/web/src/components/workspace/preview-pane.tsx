@@ -25,21 +25,29 @@ import remarkMath from "remark-math";
 import { ImageLightbox } from "#src/components/workspace/image-lightbox.tsx";
 import { MermaidBlock } from "#src/components/workspace/mermaid-block.tsx";
 import { assetUrl, alternateAssetUrl } from "#src/lib/asset-url.ts";
+import type { SearchSnapshot } from "#src/lib/document-search.ts";
 import { frontMatterEntries, parseFrontMatter } from "#src/lib/front-matter.ts";
 import { rehypeHtmlBlocks } from "#src/lib/html-blocks.ts";
 import { countLines } from "#src/lib/markdown-stats.ts";
+import {
+  applyPreviewSearch,
+  collectPreviewSearch,
+} from "#src/lib/preview-search.ts";
 import { previewTopForLine, readAnchors } from "#src/lib/reading-line.ts";
 import { rehypeSourceLines } from "#src/lib/source-lines.ts";
 import type { PreviewTarget } from "#src/lib/use-workspace.ts";
 
 interface PreviewPaneProps {
   content: string;
+  documentId: string;
   filePath: string | null;
   onOpenLink?: (href: string) => void;
   onScrollContainerChange?: (element: HTMLDivElement | null) => void;
   onScrollHandled?: () => void;
   onSelectLine?: (line: number) => void;
   scrollTarget: PreviewTarget | null;
+  search: SearchSnapshot | null;
+  searchSource: string;
   showFrontMatter?: boolean;
 }
 
@@ -136,12 +144,15 @@ const components: Components = {
 
 const PreviewPaneView = ({
   content,
+  documentId,
   filePath,
   onOpenLink,
   onScrollContainerChange,
   onScrollHandled,
   onSelectLine,
   scrollTarget,
+  search,
+  searchSource,
   showFrontMatter = true,
 }: PreviewPaneProps) => {
   const container = useRef<HTMLDivElement>(null);
@@ -184,6 +195,30 @@ const PreviewPaneView = ({
   useEffect(() => {
     selectLine.current = onSelectLine;
   }, [onSelectLine]);
+
+  useEffect(() => {
+    const element = container.current;
+
+    if (
+      element === null ||
+      search === null ||
+      search.documentId !== documentId ||
+      searchSource !== content
+    ) {
+      return () => {
+        // No preview highlight to release while the source and rendered text differ.
+      };
+    }
+
+    const result = collectPreviewSearch(
+      element,
+      search.query,
+      searchSource,
+      search.active
+    );
+
+    return applyPreviewSearch(element, result);
+  }, [content, documentId, search, searchSource]);
 
   const dispatchOpenLink = useCallback((href: string) => {
     linkHandler.current?.(href);

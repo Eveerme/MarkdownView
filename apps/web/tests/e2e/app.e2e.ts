@@ -191,6 +191,77 @@ test("the floating find and replace panel searches and replaces", async ({
   await expect(page.locator(".cm-content")).toContainText("你好使用");
 });
 
+test("find and replace stay available without leaving preview mode", async ({
+  page,
+}) => {
+  await visit(page, "/");
+
+  const previewMode = page.getByRole("button", { name: "预览", exact: true });
+
+  await previewMode.click();
+  await expect(previewMode).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator(".cm-content")).toBeHidden();
+
+  await page.keyboard.press("Control+F");
+
+  const panel = page.getByRole("dialog", { name: "查找与替换" });
+
+  await expect(panel).toBeVisible();
+  await panel.getByRole("textbox", { name: "查找" }).fill("MarkdownView");
+  await expect(panel).toContainText("1 / 2");
+  await panel.getByRole("button", { name: "下一个", exact: true }).click();
+  await expect(panel).toContainText("2 / 2");
+  await expect(
+    page.locator(".markdown-body [data-preview-search-current='true']")
+  ).toHaveAttribute("data-line", "16");
+
+  await panel.getByRole("textbox", { name: "查找" }).fill("欢迎");
+  await expect(panel).toContainText("1 / 1");
+  await expect(
+    page.locator(".markdown-body [data-preview-search-current='true']")
+  ).toContainText("欢迎使用");
+
+  await page.keyboard.press("Control+H");
+  await panel.getByRole("textbox", { name: "替换为" }).fill("你好");
+  await panel.getByRole("button", { name: "替换", exact: true }).click();
+
+  await expect(page.locator(".markdown-body h1")).toHaveText(
+    "你好使用 MarkdownView"
+  );
+  await expect(previewMode).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator(".cm-content")).toBeHidden();
+
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".cm-editor")).toHaveCount(0);
+  await expect(previewMode).toBeFocused();
+  await page.keyboard.press("Control+F");
+  await expect(panel).toBeVisible();
+  await panel.getByRole("textbox", { name: "查找" }).fill("你好");
+  await expect(panel).toContainText("1 / 2");
+  await expect(page.locator(".cm-content")).toBeHidden();
+});
+
+test("preview search does not match across separate blocks", async ({
+  page,
+}) => {
+  await visit(page, "/");
+
+  await page.locator(".cm-content").click();
+  await page.keyboard.press("Control+A");
+  await page.keyboard.insertText("> foo\n>\n> bar");
+  await expect(page.locator(".markdown-body blockquote p")).toHaveCount(2);
+
+  await page.keyboard.press("Control+F");
+
+  const panel = page.getByRole("dialog", { name: "查找与替换" });
+
+  await panel.getByRole("textbox", { name: "查找" }).fill("foobar");
+  await expect(panel).toContainText("0 / 0");
+  await expect(
+    page.locator(".markdown-body [data-preview-search-current='true']")
+  ).toHaveCount(0);
+});
+
 test("the search panel moves and remembers its opacity", async ({ page }) => {
   await visit(page, "/");
   await page.locator(".cm-content").click();
@@ -1121,6 +1192,18 @@ test("opened documents stay in tabs and can be switched", async ({ page }) => {
 
   await page.getByRole("tab", { name: /one\.md/u }).click();
   await expect(page.locator(".markdown-body h1")).toHaveText("第一章");
+
+  await page.locator(".cm-content").click();
+  await page.keyboard.press("Control+F");
+
+  const panel = page.getByRole("dialog", { name: "查找与替换" });
+
+  await panel.getByRole("textbox", { name: "查找" }).fill("第二篇");
+  await expect(panel).toContainText("0 / 0");
+
+  await page.getByRole("tab", { name: /two\.md/u }).click();
+  await expect(panel).toContainText("1 / 1");
+  await expect(page.locator(".markdown-body h1")).toHaveText("第二章");
 });
 
 test("a recent file can be revealed in the file manager", async ({ page }) => {

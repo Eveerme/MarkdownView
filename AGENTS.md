@@ -61,6 +61,7 @@ The desktop app wraps `apps/web`: `vp run dev` starts the web dev server and ope
 ## Conventions
 
 - **UI.** From `packages/ui`, run `pnpm dlx shadcn@latest add <component>` and import `@markdownview/ui/components/<name>`. Files in `packages/ui/src/components` are vendored shadcn and are not linted. App code is checked by `@shadcn/lint`: style a component through its variants, and use `className` on it only for layout. When the first file lands in `src/hooks`, add `"./hooks/*": "./src/hooks/*.ts"` to the package exports (`components.json` already aliases that path).
+- **Search.** Find and replace is workspace-wide. Pure preview mounts the source editor only while the panel is open; preview matches use the CSS Custom Highlight API. Lightning CSS does not parse `::highlight`, so `preview-search.ts` installs those two rules in a runtime style sheet.
 - **Generated.** `routeTree.gen.ts` is tool output. Leave it unchanged.
 - **Utilities.** Import shared helpers from [es-toolkit](https://es-toolkit.dev/llms.txt), from the submodule the docs name (`import { retry } from "es-toolkit/function"`). `es-toolkit/compat` stays out.
 - **Knip.** Delete what `vp run knip` reports: unused files, exports, dependencies, and catalog entries. Add a Knip config entry only when a plugin cannot see a real reference.

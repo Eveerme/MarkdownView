@@ -1,12 +1,10 @@
 import {
-  findNext,
-  findPrevious,
   replaceAll,
   replaceNext,
   SearchQuery,
   setSearchQuery,
 } from "@codemirror/search";
-import type { EditorView } from "@codemirror/view";
+import { EditorView } from "@codemirror/view";
 import {
   CaseSensitiveIcon,
   ChevronDownIcon,
@@ -27,17 +25,22 @@ import type {
 } from "react";
 import { z } from "zod";
 
+import {
+  collectDocumentMatches,
+  documentText,
+} from "#src/lib/document-search.ts";
+import type { SearchSnapshot } from "#src/lib/document-search.ts";
+
 interface SearchPanelProps {
+  content: string;
+  documentId: string;
   focusSignal: number;
   onClose: () => void;
+  onSearchChange: (snapshot: SearchSnapshot | null) => void;
   open: boolean;
+  previewMode: boolean;
   replaceOpen: boolean;
   view: EditorView | null;
-}
-
-interface Match {
-  from: number;
-  to: number;
 }
 
 interface SearchPanelPlacement {
@@ -106,31 +109,20 @@ const FlagButton = ({
   </button>
 );
 
-const collectMatches = (view: EditorView, query: SearchQuery) => {
-  const matches: Match[] = [];
-
-  try {
-    const cursor = query.getCursor(view.state);
-
-    for (let step = cursor.next(); step.done !== true; step = cursor.next()) {
-      matches.push(step.value);
-    }
-  } catch {
-    // An invalid regular expression has no matches.
-  }
-
-  return matches;
-};
-
 export const SearchPanel = ({
+  content,
+  documentId,
   focusSignal,
   onClose,
+  onSearchChange,
   open,
+  previewMode,
   replaceOpen,
   view,
 }: SearchPanelProps) => {
   const input = useRef<HTMLInputElement>(null);
   const panel = useRef<HTMLDialogElement>(null);
+  const previousFocus = useRef<HTMLElement | null>(null);
   const drag = useRef<{ dx: number; dy: number } | null>(null);
 
   const [panelPosition, setPanelPosition] =
@@ -158,11 +150,24 @@ export const SearchPanel = ({
     [caseSensitive, regexp, replace, search, wholeWord]
   );
 
-  let matches: Match[] = [];
+  const matchQuery = useMemo(
+    () =>
+      new SearchQuery({
+        caseSensitive,
+        regexp,
+        search,
+        wholeWord,
+      }),
+    [caseSensitive, regexp, search, wholeWord]
+  );
 
-  if (open && view !== null && search !== "") {
-    matches = collectMatches(view, query);
-  }
+  const matches = useMemo(
+    () =>
+      open && search !== ""
+        ? collectDocumentMatches(documentText(content), matchQuery)
+        : [],
+    [content, matchQuery, open, search]
+  );
 
   const cursorPosition = view?.state.selection.main.from ?? 0;
 
@@ -171,9 +176,10 @@ export const SearchPanel = ({
   );
 
   const activeIndex = matches.length === 0 ? 0 : Math.max(index, 0);
+  const activeMatch = matches[activeIndex] ?? null;
 
   const count =
-    search === "" ? "0 / 0" : `${activeIndex + 1} / ${matches.length}`;
+    matches.length === 0 ? "0 / 0" : `${activeIndex + 1} / ${matches.length}`;
 
   const panelStyle: CustomProperties = {
     "--search-left":
@@ -182,6 +188,24 @@ export const SearchPanel = ({
     "--search-right": panelPosition === null ? "10px" : "auto",
     "--search-top": panelPosition === null ? "10px" : `${panelPosition.top}px`,
   };
+
+  useEffect(() => {
+    if (open) {
+      if (
+        previousFocus.current === null &&
+        document.activeElement instanceof HTMLElement
+      ) {
+        previousFocus.current = document.activeElement;
+      }
+
+      return;
+    }
+
+    const target = previousFocus.current;
+
+    previousFocus.current = null;
+    target?.focus();
+  }, [open]);
 
   useEffect(() => {
     if (!open || view === null) {
@@ -213,6 +237,22 @@ export const SearchPanel = ({
       // The query itself is only cleared when the panel closes.
     };
   }, [open, query, view]);
+
+  useEffect(() => {
+    onSearchChange(
+      open && view !== null && search !== ""
+        ? { active: activeMatch, documentId, query: matchQuery }
+        : null
+    );
+  }, [activeMatch, documentId, matchQuery, onSearchChange, open, search, view]);
+
+  useEffect(() => {
+    if (!open && view !== null) {
+      view.dispatch({
+        effects: setSearchQuery.of(new SearchQuery({ search: "" })),
+      });
+    }
+  }, [open, view]);
 
   useEffect(() => {
     if (!open || view === null) {
@@ -248,23 +288,44 @@ export const SearchPanel = ({
     return true;
   };
 
+  const viewMatchesContent = () =>
+    view !== null &&
+    view.state.doc.toString() === documentText(content).toString();
+
   const go = (direction: "next" | "previous") => {
-    if (!applyQuery() || view === null) {
+    if (
+      !applyQuery() ||
+      view === null ||
+      matches.length === 0 ||
+      !viewMatchesContent()
+    ) {
       return;
     }
 
-    if (direction === "next") {
-      findNext(view);
-    } else {
-      findPrevious(view);
+    const offset = direction === "next" ? 1 : -1;
+    const nextIndex = (activeIndex + offset + matches.length) % matches.length;
+    const match = matches[nextIndex];
+
+    if (match === undefined) {
+      return;
     }
 
+    view.dispatch({
+      effects: previewMode ? [] : [EditorView.scrollIntoView(match.from)],
+      selection: { anchor: match.from, head: match.to },
+    });
     setRevision((value) => value + 1);
   };
 
   const replaceOne = () => {
-    if (!applyQuery() || view === null) {
+    if (!applyQuery() || view === null || !viewMatchesContent()) {
       return;
+    }
+
+    if (activeMatch !== null) {
+      view.dispatch({
+        selection: { anchor: activeMatch.from, head: activeMatch.to },
+      });
     }
 
     replaceNext(view);
@@ -272,7 +333,7 @@ export const SearchPanel = ({
   };
 
   const replaceEvery = () => {
-    if (!applyQuery() || view === null) {
+    if (!applyQuery() || view === null || !viewMatchesContent()) {
       return;
     }
 
@@ -365,13 +426,6 @@ export const SearchPanel = ({
   };
 
   const close = () => {
-    if (view !== null) {
-      view.dispatch({
-        effects: setSearchQuery.of(new SearchQuery({ search: "" })),
-      });
-      view.focus();
-    }
-
     onClose();
   };
 
@@ -553,7 +607,7 @@ export const SearchPanel = ({
         <span>·</span>
         <b>双击复位</b>
         <span>·</span>
-        <span>位置和透明度会记住</span>
+        <span>{previewMode ? "替换直接修改源码" : "位置和透明度会记住"}</span>
       </div>
     </dialog>
   );

@@ -12,10 +12,12 @@ import { ConfirmDialog } from "#src/components/workspace/confirm-dialog.tsx";
 import { EditorPane } from "#src/components/workspace/editor-pane.tsx";
 import { FileSidebar } from "#src/components/workspace/file-sidebar.tsx";
 import { PreviewPane } from "#src/components/workspace/preview-pane.tsx";
+import { SearchPanel } from "#src/components/workspace/search-panel.tsx";
 import { StatusBar } from "#src/components/workspace/status-bar.tsx";
 import { TabBar } from "#src/components/workspace/tab-bar.tsx";
 import { Titlebar } from "#src/components/workspace/titlebar.tsx";
 import { Topbar } from "#src/components/workspace/topbar.tsx";
+import type { SearchSnapshot } from "#src/lib/document-search.ts";
 import { readingLineOf } from "#src/lib/reading-line.ts";
 import { useActiveOutline } from "#src/lib/use-active-outline.ts";
 import { useScrollSync } from "#src/lib/use-scroll-sync.ts";
@@ -47,6 +49,14 @@ export const Workspace = () => {
   const [editorView, setEditorView] = useState<EditorView | null>(null);
 
   const [previewElement, setPreviewElement] = useState<HTMLDivElement | null>(
+    null
+  );
+
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [replaceOpen, setReplaceOpen] = useState(false);
+  const [searchSignal, setSearchSignal] = useState(0);
+
+  const [searchSnapshot, setSearchSnapshot] = useState<SearchSnapshot | null>(
     null
   );
 
@@ -92,6 +102,10 @@ export const Workspace = () => {
   }, []);
 
   const split = workspace.mode === "split";
+
+  const editorClassName = split
+    ? "split-editor min-h-0 min-w-0"
+    : "min-h-0 min-w-0 flex-1";
 
   useScrollSync({
     content: previewContent,
@@ -217,6 +231,53 @@ export const Workspace = () => {
 
     return snippet;
   };
+
+  const openSearch = useCallback((withReplace: boolean) => {
+    setReplaceOpen(withReplace);
+    setSearchOpen(true);
+    setSearchSignal((current) => current + 1);
+  }, []);
+
+  const closeSearch = useCallback(() => {
+    setSearchOpen(false);
+    setReplaceOpen(false);
+  }, []);
+
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented) {
+        return;
+      }
+
+      const modifier = event.ctrlKey || event.metaKey;
+      const key = event.key.toLowerCase();
+
+      if (modifier && !event.altKey && key === "f") {
+        event.preventDefault();
+        openSearch(false);
+
+        return;
+      }
+
+      if (modifier && !event.altKey && key === "h") {
+        event.preventDefault();
+        openSearch(true);
+
+        return;
+      }
+
+      if (event.key === "Escape" && searchOpen) {
+        event.preventDefault();
+        closeSearch();
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [closeSearch, openSearch, searchOpen]);
 
   return (
     <div className="workspace-shell" style={stageStyle}>
@@ -345,12 +406,10 @@ export const Workspace = () => {
             }`}
             ref={panes}
           >
-            {workspace.mode === "preview" ? null : (
+            {workspace.mode !== "preview" || searchOpen ? (
               <div
                 className={
-                  split
-                    ? "split-editor min-h-0 min-w-0"
-                    : "min-h-0 min-w-0 flex-1"
+                  workspace.mode === "preview" ? "hidden" : editorClassName
                 }
               >
                 <EditorPane
@@ -367,7 +426,7 @@ export const Workspace = () => {
                   wordWrap={settings.wordWrap}
                 />
               </div>
-            )}
+            ) : null}
 
             {split ? (
               <button
@@ -396,6 +455,7 @@ export const Workspace = () => {
               >
                 <PreviewPane
                   content={previewContent}
+                  documentId={workspace.activeId}
                   filePath={workspace.filePath}
                   key={workspace.filePath ?? "scratch"}
                   onOpenLink={openLink}
@@ -403,10 +463,24 @@ export const Workspace = () => {
                   onScrollHandled={clearPreviewTarget}
                   onSelectLine={focusLine}
                   scrollTarget={workspace.previewTarget}
+                  search={searchSnapshot}
+                  searchSource={workspace.content}
                   showFrontMatter={settings.showFrontMatter}
                 />
               </div>
             )}
+
+            <SearchPanel
+              content={workspace.content}
+              documentId={workspace.activeId}
+              focusSignal={searchSignal}
+              onClose={closeSearch}
+              onSearchChange={setSearchSnapshot}
+              open={searchOpen}
+              previewMode={workspace.mode === "preview"}
+              replaceOpen={replaceOpen}
+              view={editorView}
+            />
           </div>
 
           <StatusBar
