@@ -5,6 +5,7 @@ import type { OutlineItem } from "#src/lib/outline.ts";
 
 interface OutlineListProps {
   activeId: string | null;
+  hasDocument: boolean;
   items: OutlineItem[];
   onReveal: (item: OutlineItem) => void;
 }
@@ -13,6 +14,7 @@ const indentation = ["pl-2", "pl-4", "pl-6", "pl-8", "pl-10", "pl-12"] as const;
 
 export const OutlineList = ({
   activeId,
+  hasDocument,
   items,
   onReveal,
 }: OutlineListProps) => {
@@ -47,7 +49,9 @@ export const OutlineList = ({
   if (items.length === 0) {
     return (
       <p className="text-muted-foreground px-4 py-5 text-xs leading-relaxed">
-        当前文档还没有标题。写下 `# 标题` 后，大纲会出现在这里。
+        {hasDocument
+          ? "当前文档还没有标题。写下 `# 标题` 后，大纲会出现在这里。"
+          : "打开或新建一篇文档后，标题会出现在这里。"}
       </p>
     );
   }

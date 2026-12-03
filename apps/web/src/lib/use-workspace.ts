@@ -17,7 +17,6 @@ import { rootKey } from "#src/lib/file-tree.ts";
 import type { OutlineItem } from "#src/lib/outline.ts";
 import { useDocumentOutline } from "#src/lib/use-outline.ts";
 import { useSettings } from "#src/lib/use-settings.tsx";
-import { welcomeDocument } from "#src/lib/welcome-document.ts";
 
 export type ViewMode = "edit" | "split" | "preview";
 
@@ -48,8 +47,6 @@ export interface DocumentTab {
   savedAt: number | null;
   savedContent: string;
 }
-
-const welcomeTabId = "tab-welcome";
 
 let tabSequence = 0;
 
@@ -106,11 +103,9 @@ export const useWorkspace = () => {
   const bridge = desktop();
   const { settings } = useSettings();
 
-  const [tabs, setTabs] = useState<DocumentTab[]>(() => [
-    { ...createTab(welcomeDocument, "欢迎使用.md", null), id: welcomeTabId },
-  ]);
+  const [tabs, setTabs] = useState<DocumentTab[]>([]);
 
-  const [activeId, setActiveId] = useState(welcomeTabId);
+  const [activeId, setActiveId] = useState<string | null>(null);
 
   const [folders, setFolders] = useState<MarkdownFolder[]>([]);
   const [recentFiles, setRecentFiles] = useState<RecentFile[]>([]);
@@ -121,7 +116,7 @@ export const useWorkspace = () => {
 
   const [mode, setMode] = useState<ViewMode>(storedMode);
   const [sidebarOpen, setSidebarOpen] = useState(bridge !== null);
-  const [sidebarView, setSidebarView] = useState<SidebarView>("recent");
+  const [sidebarView, setSidebarView] = useState<SidebarView>("files");
   const [saving, setSaving] = useState(false);
 
   const [previewTarget, setPreviewTarget] = useState<PreviewTarget | null>(
@@ -134,19 +129,18 @@ export const useWorkspace = () => {
     null
   );
 
-  // The panes and every action read the same active tab; unsaved tabs stay open.
-  const activeTab = tabs.find((item) => item.id === activeId) ?? tabs[0];
-  const tab = activeTab ?? createTab(welcomeDocument, "欢迎使用.md", null);
+  // The panes and every action read the same active tab; a workspace with no
+  // document has none, and the start screen takes the pane's place.
+  const tab = tabs.find((item) => item.id === activeId) ?? tabs[0] ?? null;
 
-  const {
-    content,
-    name: fileName,
-    path: filePath,
-    savedAt,
-    savedContent,
-  } = tab;
+  const content = tab?.content ?? "";
+  const fileName = tab?.name ?? null;
+  const filePath = tab?.path ?? null;
+  const savedAt = tab?.savedAt ?? null;
+  const savedContent = tab?.savedContent ?? "";
 
-  const dirty = content !== savedContent;
+  const dirty = tab !== null && content !== savedContent;
+  const hasTab = tab !== null;
   const anyDirty = tabs.some((item) => item.content !== item.savedContent);
   const revealNonce = useRef(0);
   const outline = useDocumentOutline(content, filePath);
@@ -185,9 +179,10 @@ export const useWorkspace = () => {
    */
   const rememberPosition = () => {
     const line = readPanes.current();
+    const id = activeIdRef.current;
 
-    if (line !== null) {
-      readingLines.current.set(activeIdRef.current, line);
+    if (line !== null && id !== null) {
+      readingLines.current.set(id, line);
     }
   };
 
@@ -201,6 +196,10 @@ export const useWorkspace = () => {
   const patchActive = (
     update: (current: DocumentTab) => Partial<DocumentTab>
   ) => {
+    if (tab === null) {
+      return;
+    }
+
     const { id } = tab;
 
     setTabs((current) =>
@@ -287,7 +286,7 @@ export const useWorkspace = () => {
 
     rememberPosition();
 
-    const line = lineOf(activeId);
+    const line = activeId === null ? 1 : lineOf(activeId);
 
     setMode(next);
     localStorage.setItem(modeStorageKey, next);
@@ -354,7 +353,10 @@ export const useWorkspace = () => {
 
       const first = listing.flatMap((folder) => folder.files).at(0);
 
-      if (first !== undefined && !dirty && content === welcomeDocument) {
+      // With no document open, opening a folder is a request to start reading
+      // that folder, so its first file takes the start screen's place. A draft
+      // already on screen is left alone for the reader to choose from the tree.
+      if (first !== undefined && tabsRef.current.length === 0) {
         loadDocument(await bridge.readFile(first.path));
       }
     } catch (error) {
@@ -501,6 +503,10 @@ export const useWorkspace = () => {
   };
 
   const exportDocument = async (format: ExportFormat) => {
+    if (tab === null) {
+      return;
+    }
+
     if (!bridge) {
       toast.info("导出需在桌面版使用。");
 
@@ -508,7 +514,7 @@ export const useWorkspace = () => {
     }
 
     try {
-      const suggestedName = exportFileName(fileName);
+      const suggestedName = exportFileName(fileName ?? untitledName);
 
       const html = await createExportDocument({
         content,
@@ -620,7 +626,7 @@ export const useWorkspace = () => {
   };
 
   const saveAs = async () => {
-    if (!bridge) {
+    if (!bridge || tab === null) {
       return;
     }
 
@@ -633,7 +639,7 @@ export const useWorkspace = () => {
     try {
       saved = await bridge.saveFileAs({
         content: snapshot,
-        suggestedName: fileName,
+        suggestedName: fileName ?? untitledName,
       });
     } catch (error) {
       if (error instanceof Error) {
@@ -658,7 +664,7 @@ export const useWorkspace = () => {
   };
 
   const save = async () => {
-    if (!bridge) {
+    if (!bridge || tab === null) {
       return;
     }
 
@@ -725,39 +731,42 @@ export const useWorkspace = () => {
     }
 
     const close = () => {
-      setTabs((current) => {
-        const remaining = current.filter((item) => item.id !== id);
+      const remaining = tabsRef.current.filter((item) => item.id !== id);
 
-        if (remaining.length === 0) {
-          return [
-            {
-              ...createTab(welcomeDocument, "欢迎使用.md", null),
-              id: welcomeTabId,
-            },
-          ];
-        }
+      setTabs(remaining);
+      readingLines.current.delete(id);
 
-        return remaining;
-      });
-
-      if (id === activeId) {
-        const position = tabsRef.current.findIndex((item) => item.id === id);
-
-        const neighbor =
-          tabsRef.current[position - 1] ?? tabsRef.current[position + 1];
-
-        const next = neighbor?.id ?? welcomeTabId;
-        const line = lineOf(next);
-        const nonce = reveal();
-
-        setActiveId(next);
-        // The tab that takes over comes back to its own line, the same as a
-        // click on the tab bar.
-        setPreviewTarget({ kind: "line", line, nonce });
-        setEditorReveal({ focus: false, line, nonce });
+      if (id !== activeId) {
+        return;
       }
 
-      readingLines.current.delete(id);
+      if (remaining.length === 0) {
+        setActiveId(null);
+        setPreviewTarget(null);
+        setEditorReveal(null);
+
+        return;
+      }
+
+      const position = tabsRef.current.findIndex((item) => item.id === id);
+
+      const neighbor =
+        tabsRef.current[position - 1] ?? tabsRef.current[position + 1];
+
+      if (neighbor === undefined) {
+        setActiveId(remaining[0]?.id ?? null);
+
+        return;
+      }
+
+      const line = lineOf(neighbor.id);
+      const nonce = reveal();
+
+      setActiveId(neighbor.id);
+      // The tab that takes over comes back to its own line, the same as a
+      // click on the tab bar.
+      setPreviewTarget({ kind: "line", line, nonce });
+      setEditorReveal({ focus: false, line, nonce });
     };
 
     if (target.content !== target.savedContent) {
@@ -770,6 +779,10 @@ export const useWorkspace = () => {
   };
 
   const closeActiveTab = () => {
+    if (activeId === null) {
+      return;
+    }
+
     closeTab(activeId);
   };
 
@@ -1070,8 +1083,10 @@ export const useWorkspace = () => {
   }, [bridge, tabs]);
 
   useEffect(() => {
-    document.title = `${dirty ? "• " : ""}${fileName} — MarkdownView`;
-  }, [dirty, fileName]);
+    document.title = hasTab
+      ? `${dirty ? "• " : ""}${fileName} — MarkdownView`
+      : "MarkdownView";
+  }, [dirty, fileName, hasTab]);
 
   useEffect(() => {
     const warn = (event: BeforeUnloadEvent) => {

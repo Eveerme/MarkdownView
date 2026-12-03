@@ -16,7 +16,7 @@ const timeFormat = new Intl.DateTimeFormat("zh-CN", {
 interface StatusBarProps {
   content: string;
   dirty: boolean;
-  fileName: string;
+  fileName: string | null;
   filePath: string | null;
   isDesktop: boolean;
   savedAt: number | null;
@@ -84,6 +84,17 @@ export const StatusBar = ({
   const words = useMemo(() => countWords(counted), [counted]);
   const characters = countCharacters(counted);
   const lines = useMemo(() => countLines(counted), [counted]);
+
+  if (fileName === null) {
+    return (
+      <footer className="workspace-status text-muted-foreground flex h-full shrink-0 items-center gap-2 px-2 text-xs">
+        <span className="truncate">没有打开的文档</span>
+        <span className="ml-auto shrink-0 font-mono text-xs opacity-70">
+          {isDesktop ? "Ctrl N 新建 · Ctrl O 打开" : "Ctrl N 新建"}
+        </span>
+      </footer>
+    );
+  }
 
   return (
     <footer className="workspace-status text-muted-foreground flex h-full shrink-0 items-center gap-2 px-2 text-xs">

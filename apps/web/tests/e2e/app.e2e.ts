@@ -14,11 +14,23 @@ const visit = async (page: Page, path: string) => {
   await page.goto(path, { waitUntil: "networkidle" });
 };
 
+/** Opens the workspace's first draft from the start screen in the split view. */
+const startDraft = async (page: Page) => {
+  await page
+    .locator(".start-screen")
+    .getByRole("button", { name: /新建文档/u })
+    .click();
+  await expect(page.locator(".cm-content")).toBeVisible();
+  await page.getByRole("button", { name: "分屏" }).click();
+  await expect(page.locator(".preview-scroll")).toBeVisible();
+};
+
 interface DesktopScenario {
   checkError?: string;
   checkPending?: boolean;
   documents?: Record<string, MarkdownDocument>;
   folders?: MarkdownFolder[];
+  openFolder?: MarkdownFolder[];
   openRequest?: MarkdownOpenRequest | null;
   recent?: RecentFile[];
   update?: UpdateInfo | null;
@@ -51,7 +63,7 @@ const stubDesktopBridge = (scenario: DesktopScenario = {}) => {
       onAppSave: () => () => {
         // Nothing subscribes to update saves in this test.
       },
-      openFolder: () => null,
+      openFolder: () => scenario.openFolder ?? null,
       listFolders: () => scenario.folders ?? [],
       closeFolder: () => {
         // No folder is open in this test.
@@ -139,21 +151,103 @@ const stubDesktopBridge = (scenario: DesktopScenario = {}) => {
   });
 };
 
-test("opens with a sample document beside its source", async ({ page }) => {
+test("opens to the start screen without a document", async ({ page }) => {
   await visit(page, "/");
 
-  await expect(page.locator(".cm-content")).toContainText(
-    "欢迎使用 MarkdownView"
+  const start = page.locator(".start-screen");
+
+  await expect(start).toBeVisible();
+  await expect(
+    start.getByRole("heading", { name: "没有打开的文档" })
+  ).toBeVisible();
+  await expect(start.getByRole("button", { name: /新建文档/u })).toBeVisible();
+  await expect(page.locator(".cm-content")).toHaveCount(0);
+  await expect(page.getByRole("tablist", { name: "打开的文档" })).toHaveCount(
+    0
   );
-  await expect(page.locator(".markdown-body h1")).toHaveText(
-    "欢迎使用 MarkdownView"
+  await expect(page).toHaveTitle("MarkdownView");
+});
+
+test("the start screen opens a recent file", async ({ page }) => {
+  const path = "C:\\notes\\recent.md";
+
+  await page.addInitScript(stubDesktopBridge, {
+    documents: {
+      [path]: { content: "# 最近文件\n\n正文。", name: "recent.md", path },
+    },
+    recent: [
+      {
+        directory: "C:\\notes",
+        name: "recent.md",
+        openedAt: Date.now() - 120_000,
+        path,
+      },
+    ],
+  });
+  await visit(page, "/");
+
+  const start = page.locator(".start-screen");
+
+  await expect(start.locator(".start-screen-recent")).toContainText(
+    "recent.md"
   );
+  await start.getByRole("button", { name: /recent\.md/u }).click();
+
+  await expect(page.locator(".markdown-body h1")).toHaveText("最近文件");
+  await expect(start).toHaveCount(0);
+});
+
+test("opening a folder from the start screen opens its first file", async ({
+  page,
+}) => {
+  const path = "C:\\notes\\first.md";
+
+  await page.addInitScript(stubDesktopBridge, {
+    documents: {
+      [path]: { content: "# 第一篇\n\n正文。", name: "first.md", path },
+    },
+    openFolder: [
+      {
+        files: [{ name: "first.md", path, relativePath: "first.md" }],
+        name: "notes",
+        path: "C:\\notes",
+        truncated: false,
+      },
+    ],
+  });
+  await visit(page, "/");
+
+  await page
+    .locator(".start-screen")
+    .getByRole("button", { name: /打开文件夹/u })
+    .click();
+
+  await expect(page.locator(".markdown-body h1")).toHaveText("第一篇");
+});
+
+test("closing the last document returns to the start screen", async ({
+  page,
+}) => {
+  await visit(page, "/");
+  await startDraft(page);
+
+  await expect(page.getByRole("tablist", { name: "打开的文档" })).toBeVisible();
+  await page.getByRole("button", { name: "关闭 未命名.md" }).click();
+
+  await expect(page.locator(".start-screen")).toBeVisible();
+  await expect(page.getByRole("tablist", { name: "打开的文档" })).toHaveCount(
+    0
+  );
+
+  await page.keyboard.press("Control+N");
+  await expect(page.locator(".cm-content")).toBeVisible();
 });
 
 test("a single editor newline becomes a line break in the preview", async ({
   page,
 }) => {
   await visit(page, "/");
+  await startDraft(page);
 
   await page.locator(".cm-content").click();
   await page.keyboard.press("Control+A");
@@ -171,8 +265,10 @@ test("the floating find and replace panel searches and replaces", async ({
   page,
 }) => {
   await visit(page, "/");
+  await startDraft(page);
 
   await page.locator(".cm-content").click();
+  await page.keyboard.insertText("欢迎使用 MarkdownView");
   await page.keyboard.press("Control+F");
 
   const panel = page.getByRole("dialog", { name: "查找与替换" });
@@ -193,6 +289,7 @@ test("the floating find and replace panel searches and replaces", async ({
 
 test("the search panel moves and remembers its opacity", async ({ page }) => {
   await visit(page, "/");
+  await startDraft(page);
   await page.locator(".cm-content").click();
   await page.keyboard.press("Control+F");
 
@@ -217,6 +314,7 @@ test("the search panel moves and remembers its opacity", async ({ page }) => {
   await expect(panel).toHaveCSS("opacity", "0.7");
 
   await page.reload({ waitUntil: "networkidle" });
+  await startDraft(page);
   await page.locator(".cm-content").click();
   await page.keyboard.press("Control+F");
 
@@ -231,6 +329,7 @@ test("the search panel moves and remembers its opacity", async ({ page }) => {
 
 test("typing Markdown renders in the preview", async ({ page }) => {
   await visit(page, "/");
+  await startDraft(page);
 
   await page.locator(".cm-content").click();
   await page.keyboard.press("Control+A");
@@ -245,6 +344,7 @@ test("typing Markdown renders in the preview", async ({ page }) => {
 
 test("raw HTML blocks render in the preview", async ({ page }) => {
   await visit(page, "/");
+  await startDraft(page);
 
   await page.locator(".cm-content").click();
   await page.keyboard.press("Control+A");
@@ -275,15 +375,19 @@ test("raw HTML blocks render in the preview", async ({ page }) => {
 
 test("preview mode hides the source pane", async ({ page }) => {
   await visit(page, "/");
+  await startDraft(page);
 
+  await page.locator(".cm-content").click();
+  await page.keyboard.insertText("# 预览");
   await page.getByRole("button", { name: "预览" }).click();
 
   await expect(page.locator(".cm-editor")).toHaveCount(0);
-  await expect(page.locator(".markdown-body h1")).toBeVisible();
+  await expect(page.locator(".markdown-body h1")).toHaveText("预览");
 });
 
 test("a heading link scrolls to its section", async ({ page }) => {
   await visit(page, "/");
+  await startDraft(page);
 
   await page.locator(".cm-content").click();
   await page.keyboard.press("Control+A");
@@ -310,6 +414,7 @@ test("a relative file link explains it needs the desktop app", async ({
   page,
 }) => {
   await visit(page, "/");
+  await startDraft(page);
 
   await page.locator(".cm-content").click();
   await page.keyboard.press("Control+A");
@@ -414,11 +519,18 @@ test("new documents open in edit mode and keep the tab bar visible", async ({
   });
   await visit(page, "/");
 
-  await expect(page.getByRole("tablist", { name: "打开的文档" })).toBeVisible();
+  await expect(page.locator(".start-screen")).toBeVisible();
+  await expect(page.getByRole("tablist", { name: "打开的文档" })).toHaveCount(
+    0
+  );
   await expect(page.locator(".app-titlebar")).toHaveCount(1);
   await expect(page.locator(".app-topbar")).toHaveCount(1);
-  await page.getByRole("button", { name: "新建文档" }).click();
+  await page
+    .locator(".start-screen")
+    .getByRole("button", { name: /新建文档/u })
+    .click();
 
+  await expect(page.getByRole("tablist", { name: "打开的文档" })).toBeVisible();
   await expect(page.locator(".cm-content")).toBeVisible();
   await expect(page.locator(".markdown-body")).toHaveCount(0);
   await expect(
@@ -471,6 +583,7 @@ test("the dark theme chosen in settings survives a reload", async ({
 
 test("the split panes scroll together", async ({ page }) => {
   await visit(page, "/");
+  await startDraft(page);
 
   await page.locator(".cm-content").click();
   await page.keyboard.press("Control+A");
@@ -516,6 +629,7 @@ test("the split panes scroll together", async ({ page }) => {
 
 test("switching views keeps the reading position", async ({ page }) => {
   await visit(page, "/");
+  await startDraft(page);
 
   await page.locator(".cm-content").click();
   await page.keyboard.press("Control+A");
@@ -608,6 +722,7 @@ test("switching tabs keeps each document's reading position", async ({
 
 test("settings turn on line numbers and keep the choice", async ({ page }) => {
   await visit(page, "/");
+  await startDraft(page);
 
   await expect(page.locator(".cm-lineNumbers")).toHaveCount(0);
 
@@ -623,6 +738,7 @@ test("settings turn on line numbers and keep the choice", async ({ page }) => {
   await expect(page.locator(".cm-lineNumbers")).toBeVisible();
 
   await page.reload({ waitUntil: "networkidle" });
+  await startDraft(page);
   await expect(page.locator(".cm-lineNumbers")).toBeVisible();
 });
 
@@ -644,6 +760,9 @@ test("the width setting sizes both the editor and the preview", async ({
     localStorage.setItem("markdownview:preview-width", "56");
   });
   await page.reload({ waitUntil: "networkidle" });
+  await startDraft(page);
+  await page.locator(".cm-content").click();
+  await page.keyboard.insertText("# 宽度测试");
 
   const narrowEditor = await widthOf(".cm-content");
   const narrowPreview = await widthOf(".markdown-page");
@@ -652,6 +771,9 @@ test("the width setting sizes both the editor and the preview", async ({
     localStorage.setItem("markdownview:preview-width", "96");
   });
   await page.reload({ waitUntil: "networkidle" });
+  await startDraft(page);
+  await page.locator(".cm-content").click();
+  await page.keyboard.insertText("# 宽度测试");
 
   expect(await widthOf(".cm-content")).toBeGreaterThan(narrowEditor + 80);
   expect(await widthOf(".markdown-page")).toBeGreaterThan(narrowPreview + 80);
@@ -665,6 +787,7 @@ test("a narrow window keeps every pane inside the frame", async ({ page }) => {
     localStorage.setItem("markdownview:split-ratio", "0.72");
   });
   await page.reload({ waitUntil: "networkidle" });
+  await startDraft(page);
 
   await page.locator(".cm-content").click();
   await page.keyboard.press("Control+A");
@@ -737,6 +860,7 @@ test("clicking a preview block moves the caret to its source line", async ({
   page,
 }) => {
   await visit(page, "/");
+  await startDraft(page);
 
   await page.locator(".cm-content").click();
   await page.keyboard.press("Control+A");
@@ -753,6 +877,7 @@ test("the status bar counts selected characters in both panes", async ({
   page,
 }) => {
   await visit(page, "/");
+  await startDraft(page);
 
   await page.locator(".cm-content").click();
   await page.keyboard.press("Control+A");
@@ -790,6 +915,7 @@ test("double-clicking the divider resets the split", async ({ page }) => {
     localStorage.setItem("markdownview:split-ratio", "0.7");
   });
   await page.reload({ waitUntil: "networkidle" });
+  await startDraft(page);
 
   await expect.poll(splitRatio).toBe("70%");
 
@@ -802,6 +928,7 @@ test("jumping to a heading scrolls the preview, not the window", async ({
   page,
 }) => {
   await visit(page, "/");
+  await startDraft(page);
 
   await page.locator(".cm-content").click();
   await page.keyboard.press("Control+A");
@@ -834,6 +961,7 @@ test("jumping to a heading scrolls the preview, not the window", async ({
 
 test("clicking a preview image opens it at full size", async ({ page }) => {
   await visit(page, "/");
+  await startDraft(page);
 
   await page.locator(".cm-content").click();
   await page.keyboard.press("Control+A");
@@ -858,6 +986,7 @@ test("clicking a preview image opens it at full size", async ({ page }) => {
 test("the outline follows the section being read", async ({ page }) => {
   await page.addInitScript(stubDesktopBridge, {});
   await visit(page, "/");
+  await startDraft(page);
 
   await page.locator(".cm-content").click();
   await page.keyboard.press("Control+A");
@@ -910,12 +1039,17 @@ test("the recent list shows the configured number of files", async ({
   });
   await visit(page, "/");
 
+  await page.getByRole("button", { name: "最近", exact: true }).click();
   await expect(page.locator("aside nav li")).toHaveCount(5);
 });
 
 test("the sidebar can be resized and remembers its width", async ({ page }) => {
   await page.addInitScript(stubDesktopBridge, {});
   await visit(page, "/");
+  await startDraft(page);
+  await page.locator(".cm-content").click();
+  await page.keyboard.insertText("# 侧栏宽度");
+  await expect(page.locator(".markdown-page")).toBeVisible();
 
   const sidebar = page.locator("aside");
   const handle = page.getByRole("button", { name: "调整侧边栏宽度" });
@@ -1042,7 +1176,11 @@ test("a file opened from the recent list keeps the recent view", async ({
   });
   await visit(page, "/");
 
-  await page.getByRole("button", { name: /recent\.md/u }).click();
+  await page.getByRole("button", { name: "最近", exact: true }).click();
+  await page
+    .locator("aside")
+    .getByRole("button", { name: /recent\.md/u })
+    .click();
 
   await expect(page.locator(".markdown-body h1")).toHaveText("最近文件");
   await expect(
@@ -1117,7 +1255,7 @@ test("opened documents stay in tabs and can be switched", async ({ page }) => {
   await page.getByRole("button", { name: "two.md" }).click();
   await expect(page.locator(".markdown-body h1")).toHaveText("第二章");
 
-  await expect(page.getByRole("tab")).toHaveCount(3);
+  await expect(page.getByRole("tab")).toHaveCount(2);
 
   await page.getByRole("tab", { name: /one\.md/u }).click();
   await expect(page.locator(".markdown-body h1")).toHaveText("第一章");
@@ -1138,7 +1276,9 @@ test("a recent file can be revealed in the file manager", async ({ page }) => {
   });
   await visit(page, "/");
 
+  await page.getByRole("button", { name: "最近", exact: true }).click();
   await page
+    .locator("aside")
     .getByRole("button", { name: /recent\.md/u })
     .click({ button: "right" });
 

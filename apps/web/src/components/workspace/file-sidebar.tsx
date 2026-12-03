@@ -32,6 +32,7 @@ interface FileSidebarProps {
   activePath: string | null;
   expanded: ReadonlySet<string>;
   folders: MarkdownFolder[];
+  hasDocument: boolean;
   outline: OutlineItem[];
   recentFiles: RecentFile[];
   view: SidebarView;
@@ -77,6 +78,7 @@ export const FileSidebar = ({
   activePath,
   expanded,
   folders,
+  hasDocument,
   outline,
   recentFiles,
   view,
@@ -110,6 +112,7 @@ export const FileSidebar = ({
     body = (
       <OutlineList
         activeId={activeOutlineId}
+        hasDocument={hasDocument}
         items={outline}
         onReveal={onReveal}
       />

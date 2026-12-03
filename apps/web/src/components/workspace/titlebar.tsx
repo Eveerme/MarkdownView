@@ -76,7 +76,7 @@ const WindowControls = () => {
 
 interface TitlebarProps {
   dirty: boolean;
-  fileName: string;
+  fileName: string | null;
 }
 
 export const Titlebar = ({ dirty, fileName }: TitlebarProps) => (
@@ -89,14 +89,20 @@ export const Titlebar = ({ dirty, fileName }: TitlebarProps) => (
     </div>
 
     <div className="titlebar-center" data-tauri-drag-region>
-      <span className="titlebar-document" data-tauri-drag-region>
-        <span className="titlebar-document-name">{fileName}</span>
-        {dirty ? (
-          <span aria-label="未保存" className="titlebar-dirty" title="未保存" />
-        ) : (
-          <span className="titlebar-saved">已保存</span>
-        )}
-      </span>
+      {fileName === null ? null : (
+        <span className="titlebar-document" data-tauri-drag-region>
+          <span className="titlebar-document-name">{fileName}</span>
+          {dirty ? (
+            <span
+              aria-label="未保存"
+              className="titlebar-dirty"
+              title="未保存"
+            />
+          ) : (
+            <span className="titlebar-saved">已保存</span>
+          )}
+        </span>
+      )}
     </div>
 
     <WindowControls />
