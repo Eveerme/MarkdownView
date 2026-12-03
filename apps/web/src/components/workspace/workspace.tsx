@@ -13,6 +13,7 @@ import { EditorPane } from "#src/components/workspace/editor-pane.tsx";
 import { FileSidebar } from "#src/components/workspace/file-sidebar.tsx";
 import { PreviewPane } from "#src/components/workspace/preview-pane.tsx";
 import { SearchPanel } from "#src/components/workspace/search-panel.tsx";
+import { StartScreen } from "#src/components/workspace/start-screen.tsx";
 import { StatusBar } from "#src/components/workspace/status-bar.tsx";
 import { TabBar } from "#src/components/workspace/tab-bar.tsx";
 import { Titlebar } from "#src/components/workspace/titlebar.tsx";
@@ -32,19 +33,27 @@ const pixels = (styles: CSSStyleDeclaration, property: string) =>
   // oxlint-disable-next-line unicorn/prefer-number-coercion
   Number.parseFloat(styles.getPropertyValue(property)) || 0;
 
+const defaultSidebarWidth = 248;
+
+/** The width the reader last dragged the sidebar to, remembered across sessions. */
+const storedSidebarWidth = () => {
+  const raw = localStorage.getItem("markdownview:sidebar-width");
+  const stored = raw === null || raw.trim() === "" ? Number.NaN : Number(raw);
+
+  return clamp(
+    Number.isFinite(stored) ? stored : defaultSidebarWidth,
+    176,
+    360
+  );
+};
+
 type CustomProperties = CSSProperties & Record<`--${string}`, string>;
 
 export const Workspace = () => {
   const workspace = useWorkspace();
   const { settings, update } = useSettings();
   const [ratio, setRatio] = useState(settings.splitRatio);
-
-  const [sidebarWidth, setSidebarWidth] = useState(() => {
-    const raw = localStorage.getItem("markdownview:sidebar-width");
-    const stored = raw === null || raw.trim() === "" ? Number.NaN : Number(raw);
-
-    return clamp(Number.isFinite(stored) ? stored : 248, 176, 360);
-  });
+  const [sidebarWidth, setSidebarWidth] = useState(storedSidebarWidth);
 
   const [editorView, setEditorView] = useState<EditorView | null>(null);
 
@@ -102,6 +111,12 @@ export const Workspace = () => {
   }, []);
 
   const split = workspace.mode === "split";
+  const hasDocument = workspace.tabs.length > 0;
+  const showSidebar = workspace.isDesktop && workspace.sidebarOpen;
+
+  // The sidebar's recent view already lists these files; the start screen only
+  // carries them when the sidebar cannot.
+  const showStartRecent = !(showSidebar && workspace.sidebarView === "recent");
 
   const editorClassName = split
     ? "split-editor min-h-0 min-w-0"
@@ -317,20 +332,17 @@ export const Workspace = () => {
       />
 
       <div
-        className={`workspace-body ${
-          workspace.isDesktop && workspace.sidebarOpen
-            ? ""
-            : "workspace-body--wide"
-        }`}
+        className={`workspace-body ${showSidebar ? "" : "workspace-body--wide"}`}
         ref={workspaceBody}
         style={bodyStyle}
       >
-        {workspace.isDesktop && workspace.sidebarOpen ? (
+        {showSidebar ? (
           <FileSidebar
             activeOutlineId={activeOutlineId}
             activePath={workspace.filePath}
             expanded={workspace.expandedFolders}
             folders={workspace.folders}
+            hasDocument={hasDocument}
             onClearRecent={() => {
               void workspace.actions.clearRecentFiles();
             }}
@@ -373,7 +385,7 @@ export const Workspace = () => {
           />
         ) : null}
 
-        {workspace.isDesktop && workspace.sidebarOpen ? (
+        {showSidebar ? (
           <button
             aria-label="调整侧边栏宽度"
             className="sidebar-resizer"
@@ -386,19 +398,21 @@ export const Workspace = () => {
         ) : null}
 
         <div className="workspace-main">
-          <TabBar
-            activeId={workspace.activeId}
-            onClose={(id) => {
-              workspace.actions.closeTab(id);
-            }}
-            onNew={() => {
-              workspace.actions.newDocument();
-            }}
-            onSelect={(id) => {
-              workspace.actions.switchTab(id);
-            }}
-            tabs={workspace.tabs}
-          />
+          {hasDocument ? (
+            <TabBar
+              activeId={workspace.activeId}
+              onClose={(id) => {
+                workspace.actions.closeTab(id);
+              }}
+              onNew={() => {
+                workspace.actions.newDocument();
+              }}
+              onSelect={(id) => {
+                workspace.actions.switchTab(id);
+              }}
+              tabs={workspace.tabs}
+            />
+          ) : null}
 
           <div
             className={`workspace-content workspace-panes ${
@@ -406,68 +420,96 @@ export const Workspace = () => {
             }`}
             ref={panes}
           >
-            {workspace.mode !== "preview" || searchOpen ? (
-              <div
-                className={
-                  workspace.mode === "preview" ? "hidden" : editorClassName
-                }
-              >
-                <EditorPane
-                  focusMode={settings.focusMode}
-                  lineNumbers={settings.lineNumbers}
-                  onChange={(value) => {
-                    workspace.setContent(value);
-                  }}
-                  onImagePaste={handleImagePaste}
-                  onViewChange={setEditorView}
-                  reveal={workspace.editorReveal}
-                  typewriterMode={settings.typewriterMode}
-                  value={workspace.content}
-                  wordWrap={settings.wordWrap}
-                />
-              </div>
-            ) : null}
+            {hasDocument ? (
+              <>
+                {workspace.mode !== "preview" || searchOpen ? (
+                  <div
+                    className={
+                      workspace.mode === "preview" ? "hidden" : editorClassName
+                    }
+                  >
+                    <EditorPane
+                      focusMode={settings.focusMode}
+                      lineNumbers={settings.lineNumbers}
+                      onChange={(value) => {
+                        workspace.setContent(value);
+                      }}
+                      onImagePaste={handleImagePaste}
+                      onViewChange={setEditorView}
+                      reveal={workspace.editorReveal}
+                      typewriterMode={settings.typewriterMode}
+                      value={workspace.content}
+                      wordWrap={settings.wordWrap}
+                    />
+                  </div>
+                ) : null}
 
-            {split ? (
-              <button
-                aria-label="调整分栏宽度"
-                className="workspace-divider group"
-                onDoubleClick={() => {
-                  applyRatio(0.5);
-                  update({ splitRatio: ratioRef.current });
+                {split ? (
+                  <button
+                    aria-label="调整分栏宽度"
+                    className="workspace-divider group"
+                    onDoubleClick={() => {
+                      applyRatio(0.5);
+                      update({ splitRatio: ratioRef.current });
+                    }}
+                    onPointerDown={startResize}
+                    title="拖动调整宽度，双击恢复 50%"
+                    type="button"
+                  >
+                    <span
+                      aria-hidden="true"
+                      className="workspace-divider-track"
+                    />
+                    <span
+                      aria-hidden="true"
+                      className="workspace-divider-grip"
+                    />
+                  </button>
+                ) : null}
+
+                {workspace.mode === "edit" ? null : (
+                  <div
+                    className={
+                      split
+                        ? "split-preview min-h-0 min-w-0"
+                        : "min-h-0 min-w-0 flex-1"
+                    }
+                  >
+                    <PreviewPane
+                      content={previewContent}
+                      documentId={workspace.activeId}
+                      filePath={workspace.filePath}
+                      key={workspace.filePath ?? "scratch"}
+                      onOpenLink={openLink}
+                      onScrollContainerChange={setPreviewElement}
+                      onScrollHandled={clearPreviewTarget}
+                      onSelectLine={focusLine}
+                      scrollTarget={workspace.previewTarget}
+                      search={searchSnapshot}
+                      searchSource={workspace.content}
+                      showFrontMatter={settings.showFrontMatter}
+                    />
+                  </div>
+                )}
+              </>
+            ) : (
+              <StartScreen
+                isDesktop={workspace.isDesktop}
+                onNew={() => {
+                  workspace.actions.newDocument();
                 }}
-                onPointerDown={startResize}
-                title="拖动调整宽度，双击恢复 50%"
-                type="button"
-              >
-                <span aria-hidden="true" className="workspace-divider-track" />
-                <span aria-hidden="true" className="workspace-divider-grip" />
-              </button>
-            ) : null}
-
-            {workspace.mode === "edit" ? null : (
-              <div
-                className={
-                  split
-                    ? "split-preview min-h-0 min-w-0"
-                    : "min-h-0 min-w-0 flex-1"
-                }
-              >
-                <PreviewPane
-                  content={previewContent}
-                  documentId={workspace.activeId}
-                  filePath={workspace.filePath}
-                  key={workspace.filePath ?? "scratch"}
-                  onOpenLink={openLink}
-                  onScrollContainerChange={setPreviewElement}
-                  onScrollHandled={clearPreviewTarget}
-                  onSelectLine={focusLine}
-                  scrollTarget={workspace.previewTarget}
-                  search={searchSnapshot}
-                  searchSource={workspace.content}
-                  showFrontMatter={settings.showFrontMatter}
-                />
-              </div>
+                onOpenFile={() => {
+                  workspace.actions.openFile();
+                }}
+                onOpenFolder={() => {
+                  workspace.actions.openFolder();
+                }}
+                onOpenRecent={(path) => {
+                  workspace.actions.openPath(path);
+                }}
+                recentFiles={workspace.recentFiles}
+                showRecent={showStartRecent}
+              />
             )}
 
             <SearchPanel

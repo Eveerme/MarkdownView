@@ -8,7 +8,8 @@ export interface DocumentSearchMatch {
 
 export interface SearchSnapshot {
   active: DocumentSearchMatch | null;
-  documentId: string;
+  /** Null while the workspace holds no document. */
+  documentId: string | null;
   query: SearchQuery;
 }
 

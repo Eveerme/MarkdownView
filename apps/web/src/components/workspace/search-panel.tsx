@@ -33,7 +33,7 @@ import type { SearchSnapshot } from "#src/lib/document-search.ts";
 
 interface SearchPanelProps {
   content: string;
-  documentId: string;
+  documentId: string | null;
   focusSignal: number;
   onClose: () => void;
   onSearchChange: (snapshot: SearchSnapshot | null) => void;

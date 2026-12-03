@@ -39,7 +39,7 @@ import type { PreviewTarget } from "#src/lib/use-workspace.ts";
 
 interface PreviewPaneProps {
   content: string;
-  documentId: string;
+  documentId: string | null;
   filePath: string | null;
   onOpenLink?: (href: string) => void;
   onScrollContainerChange?: (element: HTMLDivElement | null) => void;

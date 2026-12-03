@@ -3,7 +3,7 @@ import { PlusIcon, XIcon } from "lucide-react";
 import type { DocumentTab } from "#src/lib/use-workspace.ts";
 
 interface TabBarProps {
-  activeId: string;
+  activeId: string | null;
   onClose: (id: string) => void;
   onNew: () => void;
   onSelect: (id: string) => void;
