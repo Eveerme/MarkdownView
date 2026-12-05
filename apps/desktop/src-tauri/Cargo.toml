@@ -1,6 +1,6 @@
 [package]
 name = "markdownview"
-version = "1.4.0"
+version = "1.4.1"
 description = "A focused local Markdown editor"
 authors = ["MarkdownView"]
 edition = "2021"
@@ -24,6 +24,7 @@ rand = "0.8"
 sha2 = "0.10"
 hex = "0.4"
 ureq = { version = "2", features = ["json"] }
+winreg = "0.56"
 tauri-plugin-dialog = "2"
 tauri-plugin-shell = "2"
 tauri-plugin-single-instance = "2"

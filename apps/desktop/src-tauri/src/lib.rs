@@ -5,6 +5,7 @@ mod image_protocol;
 mod links;
 mod models;
 mod persistence;
+mod proxy;
 mod state;
 mod updater;
 
