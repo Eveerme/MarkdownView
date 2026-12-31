@@ -88,6 +88,16 @@ interface EditorReveal {
   nonce: number;
 }
 
+const basicSetup = {
+  autocompletion: false,
+  bracketMatching: false,
+  foldGutter: false,
+  highlightActiveLine: true,
+  highlightActiveLineGutter: false,
+  lineNumbers: false,
+  searchKeymap: false,
+};
+
 interface EditorPaneProps {
   focusMode: boolean;
   lineNumbers: boolean;
@@ -207,15 +217,7 @@ export const EditorPane = ({
       onPasteCapture={pasteImage}
     >
       <CodeMirror
-        basicSetup={{
-          autocompletion: false,
-          bracketMatching: false,
-          foldGutter: false,
-          highlightActiveLine: true,
-          highlightActiveLineGutter: false,
-          lineNumbers: false,
-          searchKeymap: false,
-        }}
+        basicSetup={basicSetup}
         className="h-full"
         extensions={editorExtensions}
         height="100%"

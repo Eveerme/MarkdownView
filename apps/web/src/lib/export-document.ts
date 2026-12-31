@@ -1,8 +1,4 @@
 import { assetUrl } from "#src/lib/asset-url.ts";
-import {
-  buildExportDocument,
-  renderMarkdownHtml,
-} from "#src/lib/export-html.ts";
 
 const themeVariables = [
   "--background",
@@ -93,18 +89,24 @@ const embedImages = async (html: string, filePath: string | null) => {
 
 export const createExportDocument = async ({
   content,
+  fileName,
   filePath,
-  title,
 }: {
   content: string;
+  fileName: string;
   filePath: string | null;
-  title: string;
 }) => {
+  const { buildExportDocument, exportFileName, renderMarkdownHtml } =
+    await import("#src/lib/export-html.ts");
+
+  const suggestedName = exportFileName(fileName);
   const body = await embedImages(await renderMarkdownHtml(content), filePath);
 
-  return buildExportDocument({
+  const html = buildExportDocument({
     bodyHtml: body,
-    title,
+    title: suggestedName,
     variables: readThemeVariables(),
   });
+
+  return { html, suggestedName };
 };

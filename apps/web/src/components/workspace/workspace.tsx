@@ -1,5 +1,7 @@
 import type { EditorView } from "@codemirror/view";
 import {
+  lazy,
+  Suspense,
   useCallback,
   useDeferredValue,
   useEffect,
@@ -9,9 +11,7 @@ import {
 import type { CSSProperties, PointerEvent as ReactPointerEvent } from "react";
 
 import { ConfirmDialog } from "#src/components/workspace/confirm-dialog.tsx";
-import { EditorPane } from "#src/components/workspace/editor-pane.tsx";
 import { FileSidebar } from "#src/components/workspace/file-sidebar.tsx";
-import { PreviewPane } from "#src/components/workspace/preview-pane.tsx";
 import { QuickOpen } from "#src/components/workspace/quick-open.tsx";
 import { SearchPanel } from "#src/components/workspace/search-panel.tsx";
 import { StartScreen } from "#src/components/workspace/start-screen.tsx";
@@ -21,10 +21,30 @@ import { Titlebar } from "#src/components/workspace/titlebar.tsx";
 import { Topbar } from "#src/components/workspace/topbar.tsx";
 import type { SearchSnapshot } from "#src/lib/document-search.ts";
 import { readingLineOf } from "#src/lib/reading-line.ts";
-import { useActiveOutline } from "#src/lib/use-active-outline.ts";
 import { useScrollSync } from "#src/lib/use-scroll-sync.ts";
 import { useSettings } from "#src/lib/use-settings.tsx";
 import { useWorkspace } from "#src/lib/use-workspace.ts";
+
+const EditorPane = lazy(async () => {
+  const { EditorPane: Editor } =
+    await import("#src/components/workspace/editor-pane.tsx");
+
+  return { default: Editor };
+});
+
+const PreviewPane = lazy(async () => {
+  const { PreviewPane: Preview } =
+    await import("#src/components/workspace/preview-pane.tsx");
+
+  return { default: Preview };
+});
+
+const OutlineList = lazy(async () => {
+  const { OutlineList: Outline } =
+    await import("#src/components/workspace/outline-list.tsx");
+
+  return { default: Outline };
+});
 
 const clamp = (value: number, min: number, max: number) =>
   Math.min(max, Math.max(min, value));
@@ -127,13 +147,6 @@ export const Workspace = () => {
     content: previewContent,
     editorView,
     enabled: split && settings.syncScroll,
-    preview: previewElement,
-  });
-
-  const activeOutlineId = useActiveOutline({
-    editorView,
-    enabled: workspace.sidebarOpen && workspace.sidebarView === "outline",
-    outline: workspace.outline,
     preview: previewElement,
   });
 
@@ -342,11 +355,9 @@ export const Workspace = () => {
       >
         {showSidebar ? (
           <FileSidebar
-            activeOutlineId={activeOutlineId}
             activePath={workspace.filePath}
             expanded={workspace.expandedFolders}
             folders={workspace.folders}
-            hasDocument={hasDocument}
             onClearRecent={() => {
               void workspace.actions.clearRecentFiles();
             }}
@@ -368,9 +379,6 @@ export const Workspace = () => {
             onRemove={(folderPath) => {
               void workspace.actions.removeFolder(folderPath);
             }}
-            onReveal={(item) => {
-              workspace.actions.revealOutline(item);
-            }}
             onRevealFile={(path) => {
               void workspace.actions.revealFile(path);
             }}
@@ -383,7 +391,19 @@ export const Workspace = () => {
             onViewChange={(view) => {
               workspace.setSidebarView(view);
             }}
-            outline={workspace.outline}
+            outline={
+              <Suspense fallback={null}>
+                <OutlineList
+                  content={workspace.content}
+                  documentId={workspace.activeId}
+                  editorView={editorView}
+                  onReveal={(item) => {
+                    workspace.actions.revealOutline(item);
+                  }}
+                  preview={previewElement}
+                />
+              </Suspense>
+            }
             recentFiles={workspace.recentFiles}
             view={workspace.sidebarView}
           />
@@ -432,19 +452,19 @@ export const Workspace = () => {
                       workspace.mode === "preview" ? "hidden" : editorClassName
                     }
                   >
-                    <EditorPane
-                      focusMode={settings.focusMode}
-                      lineNumbers={settings.lineNumbers}
-                      onChange={(value) => {
-                        workspace.setContent(value);
-                      }}
-                      onImagePaste={handleImagePaste}
-                      onViewChange={setEditorView}
-                      reveal={workspace.editorReveal}
-                      typewriterMode={settings.typewriterMode}
-                      value={workspace.content}
-                      wordWrap={settings.wordWrap}
-                    />
+                    <Suspense fallback={null}>
+                      <EditorPane
+                        focusMode={settings.focusMode}
+                        lineNumbers={settings.lineNumbers}
+                        onChange={workspace.handleContentChange}
+                        onImagePaste={handleImagePaste}
+                        onViewChange={setEditorView}
+                        reveal={workspace.editorReveal}
+                        typewriterMode={settings.typewriterMode}
+                        value={workspace.content}
+                        wordWrap={settings.wordWrap}
+                      />
+                    </Suspense>
                   </div>
                 ) : null}
 
@@ -479,20 +499,22 @@ export const Workspace = () => {
                         : "min-h-0 min-w-0 flex-1"
                     }
                   >
-                    <PreviewPane
-                      content={previewContent}
-                      documentId={workspace.activeId}
-                      filePath={workspace.filePath}
-                      key={workspace.filePath ?? "scratch"}
-                      onOpenLink={openLink}
-                      onScrollContainerChange={setPreviewElement}
-                      onScrollHandled={clearPreviewTarget}
-                      onSelectLine={focusLine}
-                      scrollTarget={workspace.previewTarget}
-                      search={searchSnapshot}
-                      searchSource={workspace.content}
-                      showFrontMatter={settings.showFrontMatter}
-                    />
+                    <Suspense fallback={null}>
+                      <PreviewPane
+                        content={previewContent}
+                        documentId={workspace.activeId}
+                        filePath={workspace.filePath}
+                        key={workspace.filePath ?? "scratch"}
+                        onOpenLink={openLink}
+                        onScrollContainerChange={setPreviewElement}
+                        onScrollHandled={clearPreviewTarget}
+                        onSelectLine={focusLine}
+                        scrollTarget={workspace.previewTarget}
+                        search={searchSnapshot}
+                        searchSource={workspace.content}
+                        showFrontMatter={settings.showFrontMatter}
+                      />
+                    </Suspense>
                   </div>
                 )}
               </>

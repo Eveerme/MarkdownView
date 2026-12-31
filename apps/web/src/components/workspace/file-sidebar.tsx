@@ -15,10 +15,8 @@ import { Button } from "@markdownview/ui/components/button";
 
 import { AboutDialog } from "#src/components/about-dialog.tsx";
 import { FileTree } from "#src/components/workspace/file-tree.tsx";
-import { OutlineList } from "#src/components/workspace/outline-list.tsx";
 import { RecentList } from "#src/components/workspace/recent-list.tsx";
 import { SettingsDialog } from "#src/components/workspace/settings-dialog.tsx";
-import type { OutlineItem } from "#src/lib/outline.ts";
 import type { SidebarView } from "#src/lib/use-workspace.ts";
 
 const views = [
@@ -28,12 +26,10 @@ const views = [
 ] as const;
 
 interface FileSidebarProps {
-  activeOutlineId: string | null;
   activePath: string | null;
   expanded: ReadonlySet<string>;
   folders: MarkdownFolder[];
-  hasDocument: boolean;
-  outline: OutlineItem[];
+  outline: ReactNode;
   recentFiles: RecentFile[];
   view: SidebarView;
   onClearRecent: () => void;
@@ -43,7 +39,6 @@ interface FileSidebarProps {
   onOpenFolder: () => void;
   onRefresh: (folderPath: string) => void;
   onRemove: (folderPath: string) => void;
-  onReveal: (item: OutlineItem) => void;
   onRevealFile: (path: string) => void;
   onRevealFolder: (path: string) => void;
   onToggleFolder: (key: string) => void;
@@ -74,11 +69,9 @@ const emptyLibrary = (onOpenFolder: () => void) => (
 );
 
 export const FileSidebar = ({
-  activeOutlineId,
   activePath,
   expanded,
   folders,
-  hasDocument,
   outline,
   recentFiles,
   view,
@@ -89,7 +82,6 @@ export const FileSidebar = ({
   onOpenFolder,
   onRefresh,
   onRemove,
-  onReveal,
   onRevealFile,
   onRevealFolder,
   onToggleFolder,
@@ -109,14 +101,7 @@ export const FileSidebar = ({
       />
     );
   } else if (view === "outline") {
-    body = (
-      <OutlineList
-        activeId={activeOutlineId}
-        hasDocument={hasDocument}
-        items={outline}
-        onReveal={onReveal}
-      />
-    );
+    body = outline;
   } else if (folders.length === 0) {
     body = emptyLibrary(onOpenFolder);
   } else {

@@ -6,7 +6,6 @@ import type { OutlineItem } from "#src/lib/outline.ts";
 
 interface ActiveOutlineOptions {
   editorView: EditorView | null;
-  enabled: boolean;
   outline: readonly OutlineItem[];
   preview: HTMLDivElement | null;
 }
@@ -23,14 +22,13 @@ const headingSelector = ":is(h1, h2, h3, h4, h5, h6)[data-line]";
  */
 export const useActiveOutline = ({
   editorView,
-  enabled,
   outline,
   preview,
 }: ActiveOutlineOptions) => {
   const [activeId, setActiveId] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!enabled || outline.length === 0) {
+    if (outline.length === 0) {
       return () => {
         // Nothing to follow, so there are no listeners to detach.
       };
@@ -100,7 +98,7 @@ export const useActiveOutline = ({
       window.removeEventListener("resize", update);
       observer.disconnect();
     };
-  }, [editorView, enabled, outline, preview]);
+  }, [editorView, outline, preview]);
 
-  return enabled && outline.length > 0 ? activeId : null;
+  return outline.length > 0 ? activeId : null;
 };

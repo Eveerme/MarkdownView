@@ -1,23 +1,31 @@
+import type { EditorView } from "@codemirror/view";
 import { HashIcon } from "lucide-react";
 import { useEffect, useRef } from "react";
 
 import type { OutlineItem } from "#src/lib/outline.ts";
+import { useActiveOutline } from "#src/lib/use-active-outline.ts";
+import { useDocumentOutline } from "#src/lib/use-outline.ts";
 
 interface OutlineListProps {
-  activeId: string | null;
-  hasDocument: boolean;
-  items: OutlineItem[];
+  content: string;
+  documentId: string | null;
+  editorView: EditorView | null;
+  preview: HTMLDivElement | null;
   onReveal: (item: OutlineItem) => void;
 }
 
 const indentation = ["pl-2", "pl-4", "pl-6", "pl-8", "pl-10", "pl-12"] as const;
 
 export const OutlineList = ({
-  activeId,
-  hasDocument,
-  items,
+  content,
+  documentId,
+  editorView,
+  preview,
   onReveal,
 }: OutlineListProps) => {
+  const items = useDocumentOutline(content, documentId);
+  const activeId = useActiveOutline({ editorView, outline: items, preview });
+  const hasDocument = documentId !== null;
   const nav = useRef<HTMLElement>(null);
   const current = useRef<HTMLButtonElement | null>(null);
 

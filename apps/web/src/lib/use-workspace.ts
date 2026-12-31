@@ -12,10 +12,8 @@ import type {
 
 import { desktop } from "#src/lib/desktop.ts";
 import { createExportDocument } from "#src/lib/export-document.ts";
-import { exportFileName } from "#src/lib/export-html.ts";
 import { rootKey } from "#src/lib/file-tree.ts";
 import type { OutlineItem } from "#src/lib/outline.ts";
-import { useDocumentOutline } from "#src/lib/use-outline.ts";
 import { useSettings } from "#src/lib/use-settings.tsx";
 
 export type ViewMode = "edit" | "split" | "preview";
@@ -150,7 +148,6 @@ export const useWorkspace = () => {
   const hasTab = tab !== null;
   const anyDirty = tabs.some((item) => item.content !== item.savedContent);
   const revealNonce = useRef(0);
-  const outline = useDocumentOutline(content, filePath);
 
   const dirtyRef = useRef(dirty);
   const tabsRef = useRef(tabs);
@@ -200,21 +197,29 @@ export const useWorkspace = () => {
 
   const lineOf = (id: string) => readingLines.current.get(id) ?? 1;
 
-  const patchActive = (
-    update: (current: DocumentTab) => Partial<DocumentTab>
-  ) => {
-    if (tab === null) {
-      return;
-    }
+  const tabId = tab?.id;
 
-    const { id } = tab;
+  const patchActive = useCallback(
+    (update: (current: DocumentTab) => Partial<DocumentTab>) => {
+      if (tabId === undefined) {
+        return;
+      }
 
-    setTabs((current) =>
-      current.map((item) =>
-        item.id === id ? { ...item, ...update(item) } : item
-      )
-    );
-  };
+      setTabs((current) =>
+        current.map((item) =>
+          item.id === tabId ? { ...item, ...update(item) } : item
+        )
+      );
+    },
+    [tabId]
+  );
+
+  const handleContentChange = useCallback(
+    (value: string) => {
+      patchActive(() => ({ content: value }));
+    },
+    [patchActive]
+  );
 
   const activate = (id: string) => {
     if (id === activeId) {
@@ -527,12 +532,10 @@ export const useWorkspace = () => {
     }
 
     try {
-      const suggestedName = exportFileName(fileName ?? untitledName);
-
-      const html = await createExportDocument({
+      const { html, suggestedName } = await createExportDocument({
         content,
+        fileName: fileName ?? untitledName,
         filePath,
-        title: suggestedName,
       });
 
       const saved = await bridge.exportDocument({
@@ -1226,7 +1229,6 @@ export const useWorkspace = () => {
     folders,
     isDesktop: bridge !== null,
     mode,
-    outline,
     previewTarget,
     quickOpen,
     recentFilesForSearch: recentFiles,
@@ -1234,9 +1236,7 @@ export const useWorkspace = () => {
     registerReader,
     savedAt,
     saving,
-    setContent: (value: string) => {
-      patchActive(() => ({ content: value }));
-    },
+    handleContentChange,
     setMode: changeMode,
     setQuickOpen,
     setSidebarOpen,
