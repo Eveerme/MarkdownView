@@ -115,7 +115,14 @@ export const useWorkspace = () => {
   );
 
   const [mode, setMode] = useState<ViewMode>(storedMode);
-  const [sidebarOpen, setSidebarOpen] = useState(bridge !== null);
+  const [regularSidebar, setRegularSidebar] = useState(bridge !== null);
+  const [splitSidebar, setSplitSidebar] = useState<boolean | null>(null);
+  const sidebarOpen = splitSidebar ?? regularSidebar;
+
+  const setSidebarOpen =
+    splitSidebar === null ? setRegularSidebar : setSplitSidebar;
+
+  const [quickOpen, setQuickOpen] = useState(false);
   const [sidebarView, setSidebarView] = useState<SidebarView>("files");
   const [saving, setSaving] = useState(false);
 
@@ -283,6 +290,12 @@ export const useWorkspace = () => {
 
   const changeMode = (next: ViewMode) => {
     const previous = mode;
+
+    setSplitSidebar(next === "split" ? false : null);
+
+    if (previous === next) {
+      return;
+    }
 
     rememberPosition();
 
@@ -699,6 +712,7 @@ export const useWorkspace = () => {
       setActiveId(draft.id);
       setPreviewTarget(null);
       setEditorReveal(null);
+      setSplitSidebar(null);
       setMode("edit");
       localStorage.setItem(modeStorageKey, "edit");
     });
@@ -741,6 +755,7 @@ export const useWorkspace = () => {
       }
 
       if (remaining.length === 0) {
+        setSplitSidebar(null);
         setActiveId(null);
         setPreviewTarget(null);
         setEditorReveal(null);
@@ -1147,6 +1162,9 @@ export const useWorkspace = () => {
       if (key === "s") {
         event.preventDefault();
         void actions.current.save();
+      } else if (key === "p" && bridge) {
+        event.preventDefault();
+        setQuickOpen(true);
       } else if (key === "o") {
         event.preventDefault();
         actions.current.openFile();
@@ -1167,7 +1185,7 @@ export const useWorkspace = () => {
     return () => {
       window.removeEventListener("keydown", onKeyDown);
     };
-  }, []);
+  }, [bridge]);
 
   return {
     actions: {
@@ -1210,6 +1228,8 @@ export const useWorkspace = () => {
     mode,
     outline,
     previewTarget,
+    quickOpen,
+    recentFilesForSearch: recentFiles,
     recentFiles: recentFiles.slice(0, settings.recentFilesLimit),
     registerReader,
     savedAt,
@@ -1218,6 +1238,7 @@ export const useWorkspace = () => {
       patchActive(() => ({ content: value }));
     },
     setMode: changeMode,
+    setQuickOpen,
     setSidebarOpen,
     setSidebarView,
     sidebarOpen,

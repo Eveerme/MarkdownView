@@ -12,6 +12,7 @@ import { ConfirmDialog } from "#src/components/workspace/confirm-dialog.tsx";
 import { EditorPane } from "#src/components/workspace/editor-pane.tsx";
 import { FileSidebar } from "#src/components/workspace/file-sidebar.tsx";
 import { PreviewPane } from "#src/components/workspace/preview-pane.tsx";
+import { QuickOpen } from "#src/components/workspace/quick-open.tsx";
 import { SearchPanel } from "#src/components/workspace/search-panel.tsx";
 import { StartScreen } from "#src/components/workspace/start-screen.tsx";
 import { StatusBar } from "#src/components/workspace/status-bar.tsx";
@@ -318,6 +319,9 @@ export const Workspace = () => {
         onOpenFolder={() => {
           workspace.actions.openFolder();
         }}
+        onQuickOpen={() => {
+          workspace.setQuickOpen(true);
+        }}
         onSave={() => {
           void workspace.actions.save();
         }}
@@ -537,6 +541,21 @@ export const Workspace = () => {
         </div>
       </div>
 
+      <QuickOpen
+        folders={workspace.folders}
+        onClose={() => {
+          workspace.setQuickOpen(false);
+        }}
+        onOpen={(path) => {
+          workspace.actions.openPath(path);
+        }}
+        onSwitch={(id) => {
+          workspace.actions.switchTab(id);
+        }}
+        open={workspace.quickOpen}
+        recent={workspace.recentFilesForSearch}
+        tabs={workspace.tabs}
+      />
       <ConfirmDialog
         message={workspace.confirmation.message}
         onCancel={() => {

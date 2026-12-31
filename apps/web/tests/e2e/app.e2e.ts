@@ -1068,6 +1068,7 @@ test("the outline follows the section being read", async ({ page }) => {
   await page.addInitScript(stubDesktopBridge, {});
   await visit(page, "/");
   await startDraft(page);
+  await page.getByRole("button", { name: "展开侧边栏" }).click();
 
   await page.locator(".cm-content").click();
   await page.keyboard.press("Control+A");
@@ -1128,6 +1129,7 @@ test("the sidebar can be resized and remembers its width", async ({ page }) => {
   await page.addInitScript(stubDesktopBridge, {});
   await visit(page, "/");
   await startDraft(page);
+  await page.getByRole("button", { name: "展开侧边栏" }).click();
   await page.locator(".cm-content").click();
   await page.keyboard.insertText("# 侧栏宽度");
   await expect(page.locator(".markdown-page")).toBeVisible();
@@ -1301,6 +1303,78 @@ test("a file opened from the file tree keeps the files view", async ({
       exact: true,
     })
   ).toHaveAttribute("aria-pressed", "true");
+});
+
+test("selecting split temporarily hides the sidebar and allows manual reopening", async ({
+  page,
+}) => {
+  await page.addInitScript(stubDesktopBridge, {});
+  await visit(page, "/");
+  await page.keyboard.press("Control+n");
+  const sidebar = page.locator("aside");
+  const split = page.getByRole("button", { name: "分屏" });
+  await expect(sidebar).toBeVisible();
+  await split.click();
+  await expect(sidebar).toBeHidden();
+  await page.getByRole("button", { name: "预览" }).click();
+  await expect(sidebar).toBeVisible();
+  await page.getByRole("button", { name: "收起侧边栏" }).click();
+  await split.click();
+  await page.getByRole("button", { name: "展开侧边栏" }).click();
+  await expect(sidebar).toBeVisible();
+  await page.keyboard.press("Control+n");
+  await expect(sidebar).toBeHidden();
+});
+
+test("quick open distinguishes paths and reuses open tabs with the sidebar hidden", async ({
+  page,
+}) => {
+  const first = "C:\\notes\\dev\\部署.md";
+  const second = "C:\\notes\\prod\\部署.md";
+  const recent = "C:\\other\\记录.md";
+  await page.addInitScript(stubDesktopBridge, {
+    documents: {
+      [second]: { content: "# 生产环境", name: "部署.md", path: second },
+      [recent]: { content: "# 记录", name: "记录.md", path: recent },
+    },
+    folders: [
+      {
+        files: [
+          { name: "部署.md", path: first, relativePath: "dev/部署.md" },
+          { name: "部署.md", path: second, relativePath: "prod/部署.md" },
+        ],
+        name: "notes",
+        path: "C:\\notes",
+        truncated: false,
+      },
+    ],
+    recent: [
+      { directory: "C:\\other", name: "记录.md", openedAt: 1, path: recent },
+    ],
+  });
+  await visit(page, "/");
+  await page.keyboard.press("Control+n");
+  await page.getByRole("button", { name: "分屏" }).click();
+  await page.keyboard.press("Control+p");
+  const search = page.getByRole("combobox", { name: "快速打开" });
+  await expect(search).toBeFocused({ timeout: 2000 });
+  await search.fill("部署");
+  await expect(page.getByRole("option")).toHaveCount(2);
+  await expect(page.getByRole("option").last()).toContainText("prod/部署.md");
+  await search.press("ArrowDown");
+  await search.press("Enter");
+  await expect(page.locator(".markdown-body h1")).toHaveText("生产环境");
+  await page.keyboard.press("Control+p");
+  await search.fill("记录");
+  await search.press("Enter");
+  await expect(page.locator(".markdown-body h1")).toHaveText("记录");
+  await page.keyboard.press("Control+p");
+  await search.fill("部署");
+  await expect(page.getByRole("option")).toHaveCount(2);
+  await search.press("Enter");
+  await expect(page.locator(".markdown-body h1")).toHaveText("生产环境");
+  await expect(page.getByRole("tab")).toHaveCount(3);
+  await expect(page.locator("aside")).toBeHidden();
 });
 
 test("opened documents stay in tabs and can be switched", async ({ page }) => {

@@ -12,6 +12,7 @@ import {
   PlusIcon,
   SaveAllIcon,
   SaveIcon,
+  SearchIcon,
 } from "lucide-react";
 
 import type { ExportFormat } from "@markdownview/desktop-contract";
@@ -45,6 +46,7 @@ interface TopbarProps {
   onNew: () => void;
   onOpenFile: () => void;
   onOpenFolder: () => void;
+  onQuickOpen: () => void;
   onSave: () => void;
   onSaveAs: () => void;
   onToggleSidebar: () => void;
@@ -62,6 +64,7 @@ export const Topbar = ({
   onNew,
   onOpenFile,
   onOpenFolder,
+  onQuickOpen,
   onSave,
   onSaveAs,
   onToggleSidebar,
@@ -135,6 +138,11 @@ export const Topbar = ({
                   <FilePlusIcon />
                   新建
                   <DropdownMenuShortcut>Ctrl+N</DropdownMenuShortcut>
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={onQuickOpen}>
+                  <SearchIcon />
+                  快速打开…
+                  <DropdownMenuShortcut>Ctrl+P</DropdownMenuShortcut>
                 </DropdownMenuItem>
                 <DropdownMenuItem onClick={onOpenFile}>
                   <FolderOpenIcon />
