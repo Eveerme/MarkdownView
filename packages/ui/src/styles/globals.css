@@ -575,6 +575,7 @@
 }
 
 .workspace-main {
+  position: relative;
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
   min-width: 0;
@@ -808,6 +809,23 @@
   font-size: 12px;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+.workspace-status[data-mode="preview"] {
+  position: absolute;
+  grid-row: auto;
+  right: 16px;
+  bottom: 12px;
+  height: 26px;
+  max-width: calc(100% - 32px);
+  padding-inline: 12px;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--card) 85%, transparent);
+  backdrop-filter: blur(8px);
+  font-size: 11px;
+  pointer-events: none;
+  user-select: none;
 }
 .workspace-status span + span::before {
   content: "·";

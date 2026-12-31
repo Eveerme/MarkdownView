@@ -83,7 +83,11 @@ const ReadingProgress = ({ preview }: { preview: HTMLDivElement }) => {
     };
   }, [preview]);
 
-  return <span>{percent}%</span>;
+  return (
+    <span>
+      <span className="inline-block w-[5ch] text-right">{percent}%</span>
+    </span>
+  );
 };
 
 export const StatusBar = ({
@@ -113,7 +117,11 @@ export const StatusBar = ({
   }
 
   return (
-    <footer className="workspace-status" title={filePath ?? fileName}>
+    <footer
+      className="workspace-status"
+      data-mode={mode}
+      title={filePath ?? fileName}
+    >
       {mode === "split" ? (
         <span title="光标位置">
           {cursor.line}:{cursor.column}

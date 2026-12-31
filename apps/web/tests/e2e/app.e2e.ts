@@ -1525,6 +1525,24 @@ test("reading outline, source jump, formatting and commands share the active doc
   await expect(
     page.getByRole("navigation", { name: "篇内目录" })
   ).toContainText("章节");
+  const stats = page.getByText(/^约 \d+ 分钟$/u);
+  await expect(stats).toBeVisible();
+  expect(
+    await stats.evaluate(
+      (element) => element.getBoundingClientRect().left / window.innerWidth
+    )
+  ).toBeGreaterThan(0.75);
+  expect(
+    await stats.evaluate((element) => {
+      const rect = element.getBoundingClientRect();
+      const pane = document.querySelector(".preview-scroll");
+
+      return (
+        pane?.getBoundingClientRect().bottom === window.innerHeight &&
+        pane.contains(document.elementFromPoint(rect.left, rect.top))
+      );
+    })
+  ).toBe(true);
   await page.locator(".markdown-body p").dblclick();
   await expect(page.locator(".cm-content")).toBeFocused();
   await page.keyboard.press("Control+End");
