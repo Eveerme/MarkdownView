@@ -1,4 +1,7 @@
 import {
+  PinIcon,
+  PinOffIcon,
+  SearchIcon,
   ClockIcon,
   FolderPlusIcon,
   FolderTreeIcon,
@@ -13,10 +16,8 @@ import type {
 } from "@markdownview/desktop-contract";
 import { Button } from "@markdownview/ui/components/button";
 
-import { AboutDialog } from "#src/components/about-dialog.tsx";
 import { FileTree } from "#src/components/workspace/file-tree.tsx";
 import { RecentList } from "#src/components/workspace/recent-list.tsx";
-import { SettingsDialog } from "#src/components/workspace/settings-dialog.tsx";
 import type { SidebarView } from "#src/lib/use-workspace.ts";
 
 const views = [
@@ -26,6 +27,9 @@ const views = [
 ] as const;
 
 interface FileSidebarProps {
+  pinned: boolean;
+  onPin: () => void;
+  onSearch: () => void;
   activePath: string | null;
   expanded: ReadonlySet<string>;
   folders: MarkdownFolder[];
@@ -69,6 +73,9 @@ const emptyLibrary = (onOpenFolder: () => void) => (
 );
 
 export const FileSidebar = ({
+  pinned,
+  onPin,
+  onSearch,
   activePath,
   expanded,
   folders,
@@ -123,12 +130,29 @@ export const FileSidebar = ({
   return (
     <aside className="workspace-sidebar flex w-full min-w-0 flex-1 flex-col">
       <div className="sidebar-create">
-        <Button className="w-full" onClick={onNew} size="sm" variant="default">
+        <Button
+          aria-label="搜索文档"
+          title="快速打开 (Ctrl+P)"
+          size="icon-sm"
+          variant="ghost"
+          onClick={onSearch}
+        >
+          <SearchIcon />
+        </Button>
+        <Button className="flex-1" onClick={onNew} size="sm" variant="ghost">
           <PlusIcon />
           新建文档
         </Button>
+        <Button
+          size="icon-sm"
+          variant="ghost"
+          aria-label={pinned ? "取消固定侧栏" : "固定侧栏"}
+          title={pinned ? "取消固定侧栏" : "固定侧栏"}
+          onClick={onPin}
+        >
+          {pinned ? <PinOffIcon /> : <PinIcon />}
+        </Button>
       </div>
-
       <div className="sidebar-views">
         {views.map(({ icon: Icon, label, value }) => (
           <button
@@ -144,7 +168,8 @@ export const FileSidebar = ({
             title={label}
             type="button"
           >
-            <Icon className="size-4" />
+            <Icon className="size-3.5" />
+            {label}
           </button>
         ))}
       </div>
@@ -163,11 +188,6 @@ export const FileSidebar = ({
       </div>
 
       {body}
-
-      <div className="sidebar-footer">
-        <SettingsDialog />
-        <AboutDialog />
-      </div>
     </aside>
   );
 };

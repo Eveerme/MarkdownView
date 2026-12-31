@@ -37,7 +37,7 @@ interface DesktopScenario {
 }
 
 /**
- * The sidebar only exists in the desktop app, whose Electron main process is
+ * The sidebar only exists in the desktop app, whose Tauri host is
  * not part of this run. These answers stand in for the IPC bridge so the
  * desktop-only panels can be exercised in Chromium. They return plain values
  * on purpose: the renderer awaits them either way.
@@ -173,7 +173,11 @@ test("the start screen opens a recent file", async ({ page }) => {
 
   await page.addInitScript(stubDesktopBridge, {
     documents: {
-      [path]: { content: "# 最近文件\n\n正文。", name: "recent.md", path },
+      [path]: {
+        content: `# 最近文件\n\n${"正文。\n\n".repeat(36)}`,
+        name: "recent.md",
+        path,
+      },
     },
     recent: [
       {
@@ -194,6 +198,17 @@ test("the start screen opens a recent file", async ({ page }) => {
   await start.getByRole("button", { name: /recent\.md/u }).click();
 
   await expect(page.locator(".markdown-body h1")).toHaveText("最近文件");
+  await page.getByRole("button", { name: "阅读" }).click();
+  await page.getByRole("button", { name: "分屏" }).click();
+  await expect(page.locator(".cm-content")).toBeVisible();
+  await expect(page.locator(".cm-line").first()).toBeInViewport();
+  await expect
+    .poll(
+      async () =>
+        await page.locator(".cm-scroller").evaluate((el) => el.scrollTop),
+      { timeout: 2000 }
+    )
+    .toBe(0);
   await expect(start).toHaveCount(0);
 });
 
@@ -231,7 +246,13 @@ test("closing the last document returns to the start screen", async ({
   await visit(page, "/");
   await startDraft(page);
 
-  await expect(page.getByRole("tablist", { name: "打开的文档" })).toBeVisible();
+  await expect(page.getByRole("tablist", { name: "打开的文档" })).toHaveCount(
+    0
+  );
+  await expect(page.getByRole("button", { name: "切换文档" })).toBeVisible();
+  await page.getByRole("button", { name: "切换文档" }).click();
+  await page.getByRole("menuitem", { name: "显示标签栏" }).click();
+  await expect(page.getByRole("tablist")).toBeVisible();
   await page.getByRole("button", { name: "关闭 未命名.md" }).click();
 
   await expect(page.locator(".start-screen")).toBeVisible();
@@ -301,7 +322,7 @@ test("find and replace stay available without leaving preview mode", async ({
     "# 欢迎使用 MarkdownView\n\n第二处 MarkdownView，你好。"
   );
 
-  const previewMode = page.getByRole("button", { name: "预览", exact: true });
+  const previewMode = page.getByRole("button", { name: "阅读", exact: true });
 
   await previewMode.click();
   await expect(previewMode).toHaveAttribute("aria-pressed", "true");
@@ -460,7 +481,7 @@ test("preview mode hides the source pane", async ({ page }) => {
 
   await page.locator(".cm-content").click();
   await page.keyboard.insertText("# 预览");
-  await page.getByRole("button", { name: "预览" }).click();
+  await page.getByRole("button", { name: "阅读" }).click();
 
   await expect(page.locator(".cm-editor")).toHaveCount(0);
   await expect(page.locator(".markdown-body h1")).toHaveText("预览");
@@ -592,9 +613,7 @@ test("checking updates reports failures", async ({ page }) => {
   await expect(page.getByText("网络不可用")).toBeVisible();
 });
 
-test("new documents open in edit mode and keep the tab bar visible", async ({
-  page,
-}) => {
+test("new documents open in edit mode with tabs hidden", async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.setItem("markdownview:mode", "preview");
   });
@@ -604,18 +623,21 @@ test("new documents open in edit mode and keep the tab bar visible", async ({
   await expect(page.getByRole("tablist", { name: "打开的文档" })).toHaveCount(
     0
   );
-  await expect(page.locator(".app-titlebar")).toHaveCount(1);
+  await expect(page.locator(".app-titlebar.app-topbar")).toHaveCount(1);
   await expect(page.locator(".app-topbar")).toHaveCount(1);
   await page
     .locator(".start-screen")
     .getByRole("button", { name: /新建文档/u })
     .click();
 
-  await expect(page.getByRole("tablist", { name: "打开的文档" })).toBeVisible();
+  await expect(page.getByRole("tablist", { name: "打开的文档" })).toHaveCount(
+    0
+  );
+  await expect(page.getByRole("button", { name: "切换文档" })).toBeVisible();
   await expect(page.locator(".cm-content")).toBeVisible();
   await expect(page.locator(".markdown-body")).toHaveCount(0);
   await expect(
-    page.getByRole("button", { name: "编辑", exact: true })
+    page.getByRole("button", { name: "写作", exact: true })
   ).toHaveAttribute("aria-pressed", "true");
   expect(
     await page.evaluate(() => localStorage.getItem("markdownview:mode"))
@@ -721,7 +743,7 @@ test("switching views keeps the reading position", async ({ page }) => {
     ).join("\n\n")
   );
 
-  await page.getByRole("button", { name: "预览" }).click();
+  await page.getByRole("button", { name: "阅读" }).click();
 
   await page.locator(".preview-scroll").evaluate((element) => {
     const heading = element.querySelector("#第-30-节");
@@ -733,7 +755,7 @@ test("switching views keeps the reading position", async ({ page }) => {
 
   await expect(page.locator("#第-30-节")).toBeInViewport();
 
-  await page.getByRole("button", { name: "编辑" }).click();
+  await page.getByRole("button", { name: "写作" }).click();
 
   // The pane that replaced the preview opens at the heading the reader was at,
   // not at the top of the document.
@@ -741,7 +763,7 @@ test("switching views keeps the reading position", async ({ page }) => {
     page.locator(".cm-line").filter({ hasText: "第 30 节" })
   ).toBeVisible();
 
-  await page.getByRole("button", { name: "预览" }).click();
+  await page.getByRole("button", { name: "阅读" }).click();
 
   await expect(page.locator("#第-30-节")).toBeInViewport();
 });
@@ -776,6 +798,8 @@ test("switching tabs keeps each document's reading position", async ({
   });
   await visit(page, "/");
 
+  await page.getByRole("button", { name: "展开侧边栏" }).click();
+  await page.getByRole("button", { name: "固定侧栏", exact: true }).click();
   await page.getByRole("button", { name: "long-one.md" }).click();
 
   await page.locator(".preview-scroll").evaluate((element) => {
@@ -796,6 +820,8 @@ test("switching tabs keeps each document's reading position", async ({
     .poll(async () => await secondPane.evaluate((element) => element.scrollTop))
     .toBeLessThan(1);
 
+  await page.getByRole("button", { name: "切换文档" }).click();
+  await page.getByRole("menuitem", { name: "显示标签栏" }).click();
   await page.getByRole("tab", { name: /long-one\.md/u }).click();
 
   await expect(page.locator("#第-30-节")).toBeInViewport();
@@ -1070,6 +1096,7 @@ test("the outline follows the section being read", async ({ page }) => {
   await startDraft(page);
   await page.getByRole("button", { name: "展开侧边栏" }).click();
 
+  await page.getByRole("button", { name: "固定侧栏", exact: true }).click();
   await page.locator(".cm-content").click();
   await page.keyboard.press("Control+A");
   await page.keyboard.insertText(
@@ -1121,6 +1148,8 @@ test("the recent list shows the configured number of files", async ({
   });
   await visit(page, "/");
 
+  await page.getByRole("button", { name: "展开侧边栏" }).click();
+  await page.getByRole("button", { name: "固定侧栏", exact: true }).click();
   await page.getByRole("button", { name: "最近", exact: true }).click();
   await expect(page.locator("aside nav li")).toHaveCount(5);
 });
@@ -1130,6 +1159,7 @@ test("the sidebar can be resized and remembers its width", async ({ page }) => {
   await visit(page, "/");
   await startDraft(page);
   await page.getByRole("button", { name: "展开侧边栏" }).click();
+  await page.getByRole("button", { name: "固定侧栏", exact: true }).click();
   await page.locator(".cm-content").click();
   await page.keyboard.insertText("# 侧栏宽度");
   await expect(page.locator(".markdown-page")).toBeVisible();
@@ -1207,6 +1237,7 @@ test("the sidebar can be resized and remembers its width", async ({ page }) => {
   expect(stored).toBeGreaterThan(before + 50);
 
   await page.reload({ waitUntil: "networkidle" });
+  await page.getByRole("button", { name: "展开侧边栏" }).click();
   await expect
     .poll(
       async () =>
@@ -1231,6 +1262,9 @@ test("a file opened from the desktop switches the sidebar to the outline", async
   await visit(page, "/");
 
   await expect(page.locator(".markdown-body h1")).toHaveText("外部文件");
+  await expect(page.locator("aside")).toBeHidden();
+  await page.getByRole("button", { name: "展开侧边栏" }).click();
+
   await expect(
     page.locator("aside").getByRole("button", {
       name: "大纲",
@@ -1259,6 +1293,8 @@ test("a file opened from the recent list keeps the recent view", async ({
   });
   await visit(page, "/");
 
+  await page.getByRole("button", { name: "展开侧边栏" }).click();
+  await page.getByRole("button", { name: "固定侧栏", exact: true }).click();
   await page.getByRole("button", { name: "最近", exact: true }).click();
   await page
     .locator("aside")
@@ -1294,6 +1330,8 @@ test("a file opened from the file tree keeps the files view", async ({
   });
   await visit(page, "/");
 
+  await page.getByRole("button", { name: "展开侧边栏" }).click();
+  await page.getByRole("button", { name: "固定侧栏", exact: true }).click();
   await page.getByRole("button", { name: "tree.md" }).click();
 
   await expect(page.locator(".markdown-body h1")).toHaveText("文件树");
@@ -1312,11 +1350,13 @@ test("selecting split temporarily hides the sidebar and allows manual reopening"
   await visit(page, "/");
   await page.keyboard.press("Control+n");
   const sidebar = page.locator("aside");
+  await page.getByRole("button", { name: "展开侧边栏" }).click();
+  await page.getByRole("button", { name: "固定侧栏", exact: true }).click();
   const split = page.getByRole("button", { name: "分屏" });
   await expect(sidebar).toBeVisible();
   await split.click();
   await expect(sidebar).toBeHidden();
-  await page.getByRole("button", { name: "预览" }).click();
+  await page.getByRole("button", { name: "阅读" }).click();
   await expect(sidebar).toBeVisible();
   await page.getByRole("button", { name: "收起侧边栏" }).click();
   await split.click();
@@ -1373,6 +1413,8 @@ test("quick open distinguishes paths and reuses open tabs with the sidebar hidde
   await expect(page.getByRole("option")).toHaveCount(2);
   await search.press("Enter");
   await expect(page.locator(".markdown-body h1")).toHaveText("生产环境");
+  await page.getByRole("button", { name: "切换文档" }).click();
+  await page.getByRole("menuitem", { name: "显示标签栏" }).click();
   await expect(page.getByRole("tab")).toHaveCount(3);
   await expect(page.locator("aside")).toBeHidden();
 });
@@ -1404,12 +1446,16 @@ test("opened documents stay in tabs and can be switched", async ({ page }) => {
   });
   await visit(page, "/");
 
+  await page.getByRole("button", { name: "展开侧边栏" }).click();
+  await page.getByRole("button", { name: "固定侧栏", exact: true }).click();
   await page.getByRole("button", { name: "one.md" }).click();
   await expect(page.locator(".markdown-body h1")).toHaveText("第一章");
 
   await page.getByRole("button", { name: "two.md" }).click();
   await expect(page.locator(".markdown-body h1")).toHaveText("第二章");
 
+  await page.getByRole("button", { name: "切换文档" }).click();
+  await page.getByRole("menuitem", { name: "显示标签栏" }).click();
   await expect(page.getByRole("tab")).toHaveCount(2);
 
   await page.getByRole("tab", { name: /one\.md/u }).click();
@@ -1443,6 +1489,8 @@ test("a recent file can be revealed in the file manager", async ({ page }) => {
   });
   await visit(page, "/");
 
+  await page.getByRole("button", { name: "展开侧边栏" }).click();
+  await page.getByRole("button", { name: "固定侧栏", exact: true }).click();
   await page.getByRole("button", { name: "最近", exact: true }).click();
   await page
     .locator("aside")
@@ -1464,4 +1512,47 @@ test("a recent file can be revealed in the file manager", async ({ page }) => {
         )
     )
     .toBe(path);
+});
+
+test("reading outline, source jump, formatting and commands share the active document", async ({
+  page,
+}) => {
+  await visit(page, "/");
+  await startDraft(page);
+  await page.locator(".cm-content").click();
+  await page.keyboard.insertText("# 第一篇\n\n## 章节\n\n正文");
+  await page.getByRole("button", { name: "阅读" }).click();
+  await expect(
+    page.getByRole("navigation", { name: "篇内目录" })
+  ).toContainText("章节");
+  await page.locator(".markdown-body p").dblclick();
+  await expect(page.locator(".cm-content")).toBeFocused();
+  await page.keyboard.press("Control+End");
+  await page.keyboard.press("Shift+Home");
+  await page.getByRole("button", { name: "加粗" }).click();
+  await expect(page.locator(".cm-content")).toContainText("**正文**");
+  await page.keyboard.press("Control+k");
+  await page.getByRole("combobox", { name: "命令面板" }).fill("切换到阅读");
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".markdown-body strong")).toHaveText("正文");
+});
+
+test("a temporary document panel closes when opening a file", async ({
+  page,
+}) => {
+  const path = "C:/notes/notes.md";
+  await page.addInitScript(stubDesktopBridge, {
+    documents: { [path]: { name: "notes.md", path, content: "# 临时侧栏" } },
+    recent: [{ name: "notes.md", directory: "C:/notes", path, openedAt: 1 }],
+  });
+  await visit(page, "/");
+  await expect(page.locator("aside")).toBeHidden();
+  await page.getByRole("button", { name: "展开侧边栏" }).click();
+  await page.getByRole("button", { name: "最近", exact: true }).click();
+  await page
+    .locator("aside")
+    .getByRole("button", { name: /notes\.md/u })
+    .click();
+  await expect(page.locator(".markdown-body h1")).toHaveText("临时侧栏");
+  await expect(page.locator("aside")).toBeHidden();
 });

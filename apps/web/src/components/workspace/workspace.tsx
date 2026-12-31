@@ -8,7 +8,11 @@ import {
   useRef,
   useState,
 } from "react";
-import type { CSSProperties, PointerEvent as ReactPointerEvent } from "react";
+import type {
+  ReactNode,
+  CSSProperties,
+  PointerEvent as ReactPointerEvent,
+} from "react";
 
 import { ConfirmDialog } from "#src/components/workspace/confirm-dialog.tsx";
 import { FileSidebar } from "#src/components/workspace/file-sidebar.tsx";
@@ -17,13 +21,14 @@ import { SearchPanel } from "#src/components/workspace/search-panel.tsx";
 import { StartScreen } from "#src/components/workspace/start-screen.tsx";
 import { StatusBar } from "#src/components/workspace/status-bar.tsx";
 import { TabBar } from "#src/components/workspace/tab-bar.tsx";
-import { Titlebar } from "#src/components/workspace/titlebar.tsx";
 import { Topbar } from "#src/components/workspace/topbar.tsx";
 import type { SearchSnapshot } from "#src/lib/document-search.ts";
 import { readingLineOf } from "#src/lib/reading-line.ts";
 import { useScrollSync } from "#src/lib/use-scroll-sync.ts";
 import { useSettings } from "#src/lib/use-settings.tsx";
 import { useWorkspace } from "#src/lib/use-workspace.ts";
+
+import { FormatBar } from "./format-bar.tsx";
 
 const EditorPane = lazy(async () => {
   const { EditorPane: Editor } =
@@ -70,10 +75,263 @@ const storedSidebarWidth = () => {
 
 type CustomProperties = CSSProperties & Record<`--${string}`, string>;
 
+type WorkspaceState = ReturnType<typeof useWorkspace>;
+
+const DocumentPanel = ({
+  workspace,
+  pinned,
+  onPin,
+  onResize,
+  outline,
+}: {
+  workspace: WorkspaceState;
+  pinned: boolean;
+  onPin: () => void;
+  onResize: (event: ReactPointerEvent<HTMLButtonElement>) => void;
+  outline: ReactNode;
+}) => {
+  const dismissPanel = () => {
+    if (!pinned) {
+      workspace.setSidebarOpen(false);
+    }
+  };
+
+  return (
+    <>
+      <FileSidebar
+        pinned={pinned}
+        onPin={onPin}
+        onSearch={() => {
+          dismissPanel();
+          workspace.setPalette("files");
+        }}
+        activePath={workspace.filePath}
+        expanded={workspace.expandedFolders}
+        folders={workspace.folders}
+        onClearRecent={() => {
+          void workspace.actions.clearRecentFiles();
+        }}
+        onNew={() => {
+          dismissPanel();
+          workspace.actions.newDocument();
+        }}
+        onOpen={(path) => {
+          dismissPanel();
+          workspace.actions.openPath(path);
+        }}
+        onOpenFile={() => {
+          dismissPanel();
+          workspace.actions.openFile();
+        }}
+        onOpenFolder={() => {
+          workspace.actions.openFolder();
+        }}
+        onRefresh={(folderPath) => {
+          workspace.actions.refreshFolder(folderPath);
+        }}
+        onRemove={(folderPath) => {
+          void workspace.actions.removeFolder(folderPath);
+        }}
+        onRevealFile={(path) => {
+          void workspace.actions.revealFile(path);
+        }}
+        onRevealFolder={(path) => {
+          void workspace.actions.revealFolder(path);
+        }}
+        onToggleFolder={(key) => {
+          workspace.actions.toggleFolder(key);
+        }}
+        onViewChange={(view) => {
+          workspace.setSidebarView(view);
+        }}
+        outline={outline}
+        recentFiles={workspace.recentFiles}
+        view={workspace.sidebarView}
+      />
+      {pinned ? null : (
+        <button
+          type="button"
+          className="panel-backdrop"
+          aria-label="关闭文档面板"
+          onClick={dismissPanel}
+        />
+      )}
+      {pinned ? (
+        <button
+          aria-label="调整侧边栏宽度"
+          className="sidebar-resizer"
+          onPointerDown={onResize}
+          title="拖动调整侧栏宽度"
+          type="button"
+        >
+          <span aria-hidden="true" className="sidebar-resizer-grip" />
+        </button>
+      ) : null}
+    </>
+  );
+};
+
+const WorkspacePalette = ({
+  workspace,
+  showTabs,
+  onToggleTabs,
+  onSearch,
+}: {
+  workspace: WorkspaceState;
+  showTabs: boolean;
+  onToggleTabs: () => void;
+  onSearch: (replace: boolean) => void;
+}) => {
+  const { settings, update } = useSettings();
+
+  if (!workspace.palette) {
+    return null;
+  }
+
+  const hasDocument = workspace.tabs.length > 0;
+
+  return (
+    <QuickOpen
+      folders={workspace.folders}
+      onClose={() => {
+        workspace.setPalette(null);
+      }}
+      onOpen={(path) => {
+        workspace.actions.openPath(path);
+      }}
+      onSwitch={(id) => {
+        workspace.actions.switchTab(id);
+      }}
+      palette={workspace.palette}
+      commands={[
+        {
+          name: "新建文档",
+          location: "Ctrl+N",
+          run: workspace.actions.newDocument,
+        },
+        ...(workspace.isDesktop
+          ? [
+              {
+                name: "打开文件",
+                location: "Ctrl+O",
+                run: workspace.actions.openFile,
+              },
+              {
+                name: "打开文件夹",
+                location: "",
+                run: workspace.actions.openFolder,
+              },
+            ]
+          : []),
+        ...(hasDocument
+          ? [
+              {
+                name: "切换到阅读",
+                location: "",
+                run: () => {
+                  workspace.setMode("preview");
+                },
+              },
+              {
+                name: "切换到写作",
+                location: "",
+                run: () => {
+                  workspace.setMode("edit");
+                },
+              },
+              {
+                name: "切换到分屏",
+                location: "",
+                run: () => {
+                  workspace.setMode("split");
+                },
+              },
+              {
+                name: showTabs ? "隐藏标签栏" : "显示标签栏",
+                location: "",
+                run: onToggleTabs,
+              },
+              {
+                name: settings.focusMode ? "退出专注模式" : "开启专注模式",
+                location: "",
+                run: () => {
+                  update({ focusMode: !settings.focusMode });
+                },
+              },
+              {
+                name: "查找与替换",
+                location: "Ctrl+H",
+                run: () => {
+                  onSearch(true);
+                },
+              },
+            ]
+          : []),
+        ...(hasDocument && workspace.isDesktop
+          ? [
+              {
+                name: "另存为",
+                location: "Ctrl+Shift+S",
+                run: () => {
+                  void workspace.actions.saveAs();
+                },
+              },
+              {
+                name: "保存",
+                location: "Ctrl+S",
+                run: () => {
+                  void workspace.actions.save();
+                },
+              },
+              {
+                name: "导出 HTML",
+                location: "",
+                run: () => {
+                  void workspace.actions.exportDocument("html");
+                },
+              },
+            ]
+          : []),
+      ]}
+      recent={workspace.recentFilesForSearch}
+      tabs={workspace.tabs}
+    />
+  );
+};
+
+const PaneTools = ({
+  mode,
+  showSidebar,
+  outline,
+  editorView,
+}: {
+  mode: WorkspaceState["mode"];
+  showSidebar: boolean;
+  outline: ReactNode;
+  editorView: EditorView | null;
+}) => (
+  <>
+    {" "}
+    {mode === "preview" && !showSidebar ? (
+      <div className="margin-outline">
+        <span>篇内目录</span>
+        {outline}
+      </div>
+    ) : null}
+    {mode !== "preview" && editorView ? <FormatBar view={editorView} /> : null}
+  </>
+);
+
 export const Workspace = () => {
   const workspace = useWorkspace();
   const { settings, update } = useSettings();
   const [ratio, setRatio] = useState(settings.splitRatio);
+
+  const [showTabs, setShowTabs] = useState(
+    () => localStorage.getItem("markdownview:tabs") === "true"
+  );
+
+  const [pinned, setPinned] = useState(false);
   const [sidebarWidth, setSidebarWidth] = useState(storedSidebarWidth);
 
   const [editorView, setEditorView] = useState<EditorView | null>(null);
@@ -127,13 +385,36 @@ export const Workspace = () => {
     actions.current.clearPreviewTarget();
   }, []);
 
-  const focusLine = useCallback((line: number) => {
-    actions.current.focusLine(line);
+  const focusLine = useCallback((line: number, edit = false) => {
+    actions.current.focusLine(line, edit);
   }, []);
 
   const split = workspace.mode === "split";
   const hasDocument = workspace.tabs.length > 0;
   const showSidebar = workspace.isDesktop && workspace.sidebarOpen;
+
+  const outline = (
+    <Suspense fallback={null}>
+      <OutlineList
+        content={workspace.content}
+        documentId={workspace.activeId}
+        editorView={editorView}
+        onReveal={(item) => {
+          if (!pinned) {
+            workspace.setSidebarOpen(false);
+          }
+
+          workspace.actions.revealOutline(item);
+        }}
+        preview={previewElement}
+      />
+    </Suspense>
+  );
+
+  const toggleTabs = () => {
+    localStorage.setItem("markdownview:tabs", String(!showTabs));
+    setShowTabs(!showTabs);
+  };
 
   // The sidebar's recent view already lists these files; the start screen only
   // carries them when the sidebar cannot.
@@ -225,7 +506,7 @@ export const Workspace = () => {
 
     const bounds = container.getBoundingClientRect();
     const startX = event.clientX;
-    const startWidth = sidebarWidthRef.current;
+    const startWidth = event.currentTarget.offsetLeft;
 
     const move = (moveEvent: PointerEvent) => {
       const highest = Math.min(360, bounds.width - 320);
@@ -272,6 +553,7 @@ export const Workspace = () => {
     setReplaceOpen(false);
   }, []);
 
+  const { setPalette, setSidebarOpen } = workspace;
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented) {
@@ -281,14 +563,27 @@ export const Workspace = () => {
       const modifier = event.ctrlKey || event.metaKey;
       const key = event.key.toLowerCase();
 
-      if (modifier && !event.altKey && key === "f") {
+      if (modifier && !event.altKey && key === "k") {
+        event.preventDefault();
+        setPalette("commands");
+
+        return;
+      }
+
+      if (event.key === "Escape" && showSidebar && !pinned && !searchOpen) {
+        setSidebarOpen(false);
+
+        return;
+      }
+
+      if (hasDocument && modifier && !event.altKey && key === "f") {
         event.preventDefault();
         openSearch(false);
 
         return;
       }
 
-      if (modifier && !event.altKey && key === "h") {
+      if (hasDocument && modifier && !event.altKey && key === "h") {
         event.preventDefault();
         openSearch(true);
 
@@ -306,13 +601,33 @@ export const Workspace = () => {
     return () => {
       window.removeEventListener("keydown", handleKeyDown);
     };
-  }, [closeSearch, openSearch, searchOpen]);
+  }, [
+    closeSearch,
+    openSearch,
+    searchOpen,
+    showSidebar,
+    pinned,
+    setSidebarOpen,
+    setPalette,
+    hasDocument,
+  ]);
 
   return (
     <div className="workspace-shell" style={stageStyle}>
-      <Titlebar dirty={workspace.dirty} fileName={workspace.fileName} />
-
       <Topbar
+        activeId={workspace.activeId}
+        tabs={workspace.tabs}
+        onClose={(id) => {
+          workspace.actions.closeTab(id);
+        }}
+        onSwitch={(id) => {
+          workspace.actions.switchTab(id);
+        }}
+        showTabs={showTabs}
+        onToggleTabs={toggleTabs}
+        onCommands={() => {
+          setPalette("commands");
+        }}
         dirty={workspace.dirty}
         fileName={workspace.fileName}
         isDesktop={workspace.isDesktop}
@@ -333,7 +648,7 @@ export const Workspace = () => {
           workspace.actions.openFolder();
         }}
         onQuickOpen={() => {
-          workspace.setQuickOpen(true);
+          setPalette("files");
         }}
         onSave={() => {
           void workspace.actions.save();
@@ -344,85 +659,27 @@ export const Workspace = () => {
         onToggleSidebar={() => {
           workspace.setSidebarOpen(!workspace.sidebarOpen);
         }}
-        saving={workspace.saving}
         sidebarOpen={workspace.sidebarOpen}
       />
 
       <div
-        className={`workspace-body ${showSidebar ? "" : "workspace-body--wide"}`}
+        className={`workspace-body ${showSidebar && pinned ? "" : "workspace-body--wide"}`}
         ref={workspaceBody}
         style={bodyStyle}
       >
         {showSidebar ? (
-          <FileSidebar
-            activePath={workspace.filePath}
-            expanded={workspace.expandedFolders}
-            folders={workspace.folders}
-            onClearRecent={() => {
-              void workspace.actions.clearRecentFiles();
+          <DocumentPanel
+            workspace={workspace}
+            pinned={pinned}
+            onPin={() => {
+              setPinned(!pinned);
             }}
-            onNew={() => {
-              workspace.actions.newDocument();
-            }}
-            onOpen={(path) => {
-              workspace.actions.openPath(path);
-            }}
-            onOpenFile={() => {
-              workspace.actions.openFile();
-            }}
-            onOpenFolder={() => {
-              workspace.actions.openFolder();
-            }}
-            onRefresh={(folderPath) => {
-              workspace.actions.refreshFolder(folderPath);
-            }}
-            onRemove={(folderPath) => {
-              void workspace.actions.removeFolder(folderPath);
-            }}
-            onRevealFile={(path) => {
-              void workspace.actions.revealFile(path);
-            }}
-            onRevealFolder={(path) => {
-              void workspace.actions.revealFolder(path);
-            }}
-            onToggleFolder={(key) => {
-              workspace.actions.toggleFolder(key);
-            }}
-            onViewChange={(view) => {
-              workspace.setSidebarView(view);
-            }}
-            outline={
-              <Suspense fallback={null}>
-                <OutlineList
-                  content={workspace.content}
-                  documentId={workspace.activeId}
-                  editorView={editorView}
-                  onReveal={(item) => {
-                    workspace.actions.revealOutline(item);
-                  }}
-                  preview={previewElement}
-                />
-              </Suspense>
-            }
-            recentFiles={workspace.recentFiles}
-            view={workspace.sidebarView}
+            onResize={startSidebarResize}
+            outline={outline}
           />
         ) : null}
-
-        {showSidebar ? (
-          <button
-            aria-label="调整侧边栏宽度"
-            className="sidebar-resizer"
-            onPointerDown={startSidebarResize}
-            title="拖动调整侧栏宽度"
-            type="button"
-          >
-            <span aria-hidden="true" className="sidebar-resizer-grip" />
-          </button>
-        ) : null}
-
         <div className="workspace-main">
-          {hasDocument ? (
+          {hasDocument && showTabs ? (
             <TabBar
               activeId={workspace.activeId}
               onClose={(id) => {
@@ -446,6 +703,12 @@ export const Workspace = () => {
           >
             {hasDocument ? (
               <>
+                <PaneTools
+                  mode={mode}
+                  showSidebar={showSidebar}
+                  outline={outline}
+                  editorView={editorView}
+                />
                 {workspace.mode !== "preview" || searchOpen ? (
                   <div
                     className={
@@ -552,6 +815,10 @@ export const Workspace = () => {
           </div>
 
           <StatusBar
+            mode={mode}
+            preview={previewElement}
+            focus={settings.focusMode}
+            sync={settings.syncScroll}
             content={workspace.content}
             dirty={workspace.dirty}
             fileName={workspace.fileName}
@@ -563,20 +830,11 @@ export const Workspace = () => {
         </div>
       </div>
 
-      <QuickOpen
-        folders={workspace.folders}
-        onClose={() => {
-          workspace.setQuickOpen(false);
-        }}
-        onOpen={(path) => {
-          workspace.actions.openPath(path);
-        }}
-        onSwitch={(id) => {
-          workspace.actions.switchTab(id);
-        }}
-        open={workspace.quickOpen}
-        recent={workspace.recentFilesForSearch}
-        tabs={workspace.tabs}
+      <WorkspacePalette
+        workspace={workspace}
+        showTabs={showTabs}
+        onToggleTabs={toggleTabs}
+        onSearch={openSearch}
       />
       <ConfirmDialog
         message={workspace.confirmation.message}

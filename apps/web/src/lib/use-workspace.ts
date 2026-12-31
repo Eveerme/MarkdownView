@@ -113,14 +113,14 @@ export const useWorkspace = () => {
   );
 
   const [mode, setMode] = useState<ViewMode>(storedMode);
-  const [regularSidebar, setRegularSidebar] = useState(bridge !== null);
+  const [regularSidebar, setRegularSidebar] = useState(false);
   const [splitSidebar, setSplitSidebar] = useState<boolean | null>(null);
   const sidebarOpen = splitSidebar ?? regularSidebar;
 
   const setSidebarOpen =
     splitSidebar === null ? setRegularSidebar : setSplitSidebar;
 
-  const [quickOpen, setQuickOpen] = useState(false);
+  const [palette, setPalette] = useState<"files" | "commands" | null>(null);
   const [sidebarView, setSidebarView] = useState<SidebarView>("files");
   const [saving, setSaving] = useState(false);
 
@@ -445,7 +445,6 @@ export const useWorkspace = () => {
   };
 
   const showOutline = () => {
-    setSidebarOpen(true);
     setSidebarView("outline");
   };
 
@@ -619,9 +618,13 @@ export const useWorkspace = () => {
   };
 
   /** A click in the preview asks the source pane to put the cursor on that block. */
-  const focusLine = (line: number) => {
+  const focusLine = (line: number, edit: boolean) => {
     if (mode === "preview") {
-      return;
+      if (!edit) {
+        return;
+      }
+
+      changeMode("edit");
     }
 
     setEditorReveal({ line, nonce: reveal() });
@@ -1167,7 +1170,7 @@ export const useWorkspace = () => {
         void actions.current.save();
       } else if (key === "p" && bridge) {
         event.preventDefault();
-        setQuickOpen(true);
+        setPalette("files");
       } else if (key === "o") {
         event.preventDefault();
         actions.current.openFile();
@@ -1230,7 +1233,7 @@ export const useWorkspace = () => {
     isDesktop: bridge !== null,
     mode,
     previewTarget,
-    quickOpen,
+    palette,
     recentFilesForSearch: recentFiles,
     recentFiles: recentFiles.slice(0, settings.recentFilesLimit),
     registerReader,
@@ -1238,7 +1241,7 @@ export const useWorkspace = () => {
     saving,
     handleContentChange,
     setMode: changeMode,
-    setQuickOpen,
+    setPalette,
     setSidebarOpen,
     setSidebarView,
     sidebarOpen,

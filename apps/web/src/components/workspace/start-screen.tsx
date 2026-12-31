@@ -11,6 +11,8 @@ import { Button } from "@markdownview/ui/components/button";
 
 import { formatRecentTime } from "#src/lib/recent-time.ts";
 
+import { LogoMark } from "../logo-mark.tsx";
+
 interface StartScreenProps {
   isDesktop: boolean;
   onNew: () => void;
@@ -51,22 +53,20 @@ export const StartScreen = ({
   }, []);
 
   return (
-    <section
-      aria-label="开始"
-      className={`start-screen ${hasRecents ? "" : "start-screen-solo"}`}
-    >
+    <section aria-label="开始" className="start-screen">
       <div className="start-screen-grid">
-        <div className="start-screen-actions">
-          <span className="start-screen-kicker">开始</span>
-          <h2 className="start-screen-title">没有打开的文档</h2>
-          <p className="start-screen-copy">
-            {isDesktop
-              ? "新建一篇空白 Markdown，或者打开磁盘上的笔记，从这里继续。"
-              : "新建一篇空白 Markdown，直接在浏览器里预览。"}
-          </p>
-
+        <div>
+          <div className="flex items-center justify-center gap-3">
+            <LogoMark className="size-9" />
+            <h1 className="text-3xl font-semibold tracking-tight">
+              MarkdownView
+            </h1>
+          </div>
+          <h2 className="text-muted-foreground mt-3 text-center text-sm">
+            没有打开的文档
+          </h2>
           <div className="start-screen-buttons">
-            <Button onClick={onNew}>
+            <Button className="justify-start" onClick={onNew}>
               <PlusIcon />
               新建文档
               {shortcut("Ctrl N")}
@@ -77,7 +77,7 @@ export const StartScreen = ({
                 <Button
                   className="justify-start"
                   onClick={onOpenFile}
-                  size="sm"
+                  size="default"
                   variant="ghost"
                 >
                   <FolderOpenIcon />
@@ -87,7 +87,7 @@ export const StartScreen = ({
                 <Button
                   className="justify-start"
                   onClick={onOpenFolder}
-                  size="sm"
+                  size="default"
                   variant="ghost"
                 >
                   <FolderPlusIcon />
@@ -136,9 +136,6 @@ export const StartScreen = ({
                 );
               })}
             </div>
-            <p className="start-screen-note">
-              已保存过的文件，停笔约 1 秒自动保存。
-            </p>
           </div>
         ) : null}
       </div>

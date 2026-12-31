@@ -116,9 +116,17 @@ const applyReveal = (view: EditorView, reveal: EditorReveal) => {
   const line = view.state.doc.line(lineNumber);
 
   view.dispatch({
-    effects: EditorView.scrollIntoView(line.from, { y: "start" }),
+    effects:
+      lineNumber === 1
+        ? []
+        : EditorView.scrollIntoView(line.from, { y: "start" }),
     selection: { anchor: line.from },
   });
+
+  // Aligning the first text baseline to the viewport would scroll away the page padding.
+  if (lineNumber === 1) {
+    view.scrollDOM.scrollTop = 0;
+  }
 
   if (reveal.focus !== false) {
     view.focus();

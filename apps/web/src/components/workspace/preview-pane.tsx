@@ -44,7 +44,7 @@ interface PreviewPaneProps {
   onOpenLink?: (href: string) => void;
   onScrollContainerChange?: (element: HTMLDivElement | null) => void;
   onScrollHandled?: () => void;
-  onSelectLine?: (line: number) => void;
+  onSelectLine?: (line: number, edit?: boolean) => void;
   scrollTarget: PreviewTarget | null;
   search: SearchSnapshot | null;
   searchSource: string;
@@ -235,7 +235,7 @@ const PreviewPaneView = ({
 
       if (
         !(target instanceof Element) ||
-        (window.getSelection()?.toString() ?? "") !== ""
+        (event.detail !== 2 && (window.getSelection()?.toString() ?? "") !== "")
       ) {
         return;
       }
@@ -263,7 +263,7 @@ const PreviewPaneView = ({
         block instanceof HTMLElement ? Number(block.dataset.line) : Number.NaN;
 
       if (Number.isFinite(line)) {
-        selectLine.current?.(line);
+        selectLine.current?.(line, event.detail === 2);
       }
     };
 

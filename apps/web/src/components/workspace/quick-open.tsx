@@ -21,7 +21,8 @@ import {
 import type { DocumentTab } from "#src/lib/use-workspace.ts";
 
 interface QuickOpenProps {
-  open: boolean;
+  palette: "files" | "commands";
+  commands: { name: string; location: string; run: () => void }[];
   folders: MarkdownFolder[];
   onClose: () => void;
   onOpen: (path: string) => void;
@@ -33,7 +34,7 @@ interface QuickOpenProps {
 interface Result {
   name: string;
   location: string;
-  target: { id: string } | { path: string };
+  target: { id: string } | { path: string } | { run: () => void };
 }
 
 const collectFiles = ({ tabs, recent, folders }: QuickOpenProps) => {
@@ -76,16 +77,33 @@ export const QuickOpen = (props: QuickOpenProps) => {
   const { onClose, onOpen, onSwitch } = props;
   const input = useRef<HTMLInputElement>(null);
 
-  if (!props.open) {
-    return null;
-  }
+  const commands = props.palette === "commands";
+  const title = commands ? "命令面板" : "快速打开";
 
-  const files = collectFiles(props);
+  const files: Result[] = commands
+    ? props.commands.map(({ name, location, run }) => ({
+        name,
+        location,
+        target: { run },
+      }))
+    : collectFiles(props);
+
+  const emptyFiles = files.length === 0 ? "暂无可打开的文件" : "没有匹配的文件";
+
+  const resultKey = ({ target, name }: Result) => {
+    if ("id" in target) {
+      return target.id;
+    }
+
+    return "path" in target ? target.path : name;
+  };
 
   const choose = ({ target }: Result) => {
     onClose();
 
-    if ("id" in target) {
+    if ("run" in target) {
+      target.run();
+    } else if ("id" in target) {
       onSwitch(target.id);
     } else {
       onOpen(target.path);
@@ -102,7 +120,7 @@ export const QuickOpen = (props: QuickOpenProps) => {
       }}
     >
       <DialogContent initialFocus={input} className="sm:max-w-lg">
-        <DialogTitle className="sr-only">快速打开</DialogTitle>
+        <DialogTitle className="sr-only">{title}</DialogTitle>
         <AutocompleteRoot
           autoHighlight="always"
           inline
@@ -113,18 +131,18 @@ export const QuickOpen = (props: QuickOpenProps) => {
           <div className="flex items-center gap-2 border-b pr-8 pb-3">
             <SearchIcon className="text-muted-foreground size-4" />
             <AutocompleteInput
-              aria-label="快速打开"
-              placeholder="输入文件名或路径…"
+              aria-label={title}
+              placeholder={commands ? "搜索命令…" : "输入文件名或路径…"}
               ref={input}
             />
           </div>
           <AutocompleteEmpty>
-            {files.length === 0 ? "暂无可打开的文件" : "没有匹配的文件"}
+            {commands ? "没有匹配的命令" : emptyFiles}
           </AutocompleteEmpty>
-          <AutocompleteList aria-label="文件">
+          <AutocompleteList aria-label={commands ? "命令" : "文件"}>
             {(file: Result) => (
               <AutocompleteItem
-                key={"id" in file.target ? file.target.id : file.target.path}
+                key={resultKey(file)}
                 onClick={() => {
                   choose(file);
                 }}

@@ -1,4 +1,4 @@
-import { useDeferredValue, useMemo } from "react";
+import { useDeferredValue, useMemo, useState, useEffect } from "react";
 
 import { useEditorCursor } from "#src/lib/editor-cursor.ts";
 import {
@@ -7,6 +7,7 @@ import {
   countWords,
 } from "#src/lib/markdown-stats.ts";
 import { useSelectionCount } from "#src/lib/use-selection-count.ts";
+import type { ViewMode } from "#src/lib/use-workspace.ts";
 
 const timeFormat = new Intl.DateTimeFormat("zh-CN", {
   hour: "2-digit",
@@ -14,6 +15,10 @@ const timeFormat = new Intl.DateTimeFormat("zh-CN", {
 });
 
 interface StatusBarProps {
+  mode: ViewMode;
+  preview: HTMLDivElement | null;
+  focus: boolean;
+  sync: boolean;
   content: string;
   dirty: boolean;
   fileName: string | null;
@@ -52,22 +57,40 @@ const saveState = ({
   return filePath === null ? "未保存到磁盘" : "已保存";
 };
 
-const saveTone = ({
-  dirty,
-  saving,
-}: Pick<StatusBarProps, "dirty" | "saving">) => {
-  if (saving) {
-    return "bg-primary/10 text-primary";
-  }
+const ReadingProgress = ({ preview }: { preview: HTMLDivElement }) => {
+  const [percent, setPercent] = useState(0);
+  useEffect(() => {
+    const measure = () => {
+      const range = preview.scrollHeight - preview.clientHeight;
+      setPercent(
+        range > 0 ? Math.round((preview.scrollTop * 100) / range) : 100
+      );
+    };
 
-  if (dirty) {
-    return "bg-accent text-accent-foreground";
-  }
+    const observer = new ResizeObserver(measure);
+    observer.observe(preview);
+    const page = preview.querySelector(".markdown-page");
 
-  return "bg-success/10 text-success";
+    if (page) {
+      observer.observe(page);
+    }
+
+    preview.addEventListener("scroll", measure);
+
+    return () => {
+      observer.disconnect();
+      preview.removeEventListener("scroll", measure);
+    };
+  }, [preview]);
+
+  return <span>{percent}%</span>;
 };
 
 export const StatusBar = ({
+  mode,
+  preview,
+  focus,
+  sync,
   content,
   dirty,
   fileName,
@@ -85,47 +108,31 @@ export const StatusBar = ({
   const characters = countCharacters(counted);
   const lines = useMemo(() => countLines(counted), [counted]);
 
-  if (fileName === null) {
-    return (
-      <footer className="workspace-status text-muted-foreground flex h-full shrink-0 items-center gap-2 px-2 text-xs">
-        <span className="truncate">没有打开的文档</span>
-        <span className="ml-auto shrink-0 font-mono text-xs opacity-70">
-          {isDesktop ? "Ctrl N 新建 · Ctrl O 打开" : "Ctrl N 新建"}
-        </span>
-      </footer>
-    );
+  if (fileName === null || (mode === "edit" && focus && selected === 0)) {
+    return null;
   }
 
   return (
-    <footer className="workspace-status text-muted-foreground flex h-full shrink-0 items-center gap-2 px-2 text-xs">
-      <span className="max-w-[45%] min-w-0 truncate font-mono">
-        {isDesktop
-          ? (filePath ?? fileName)
-          : "浏览器预览 · 文件读写需在桌面版使用"}
-      </span>
-      <span
-        className={`shrink-0 rounded-md px-1.5 py-0.5 ${saveTone({
-          dirty,
-          saving,
-        })}`}
-      >
-        {saveState({ dirty, filePath, isDesktop, savedAt, saving })}
-      </span>
-      <span className="ml-auto flex shrink-0 items-center gap-1 font-mono tabular-nums">
-        <span className="bg-muted/60 rounded-md px-1.5 py-0.5" title="光标位置">
+    <footer className="workspace-status" title={filePath ?? fileName}>
+      {mode === "split" ? (
+        <span title="光标位置">
           {cursor.line}:{cursor.column}
         </span>
-        {selected > 0 ? (
-          <span className="bg-muted/60 rounded-md px-1.5 py-0.5">
-            选中 {selected} 字符
-          </span>
-        ) : null}
-        <span className="bg-muted/60 rounded-md px-1.5 py-0.5">{words} 字</span>
-        <span className="bg-muted/60 hidden rounded-md px-1.5 py-0.5 sm:inline">
-          {characters} 字符
+      ) : null}
+      {selected > 0 ? <span>选中 {selected} 字符</span> : null}
+      <span title={`${characters} 字符 · ${lines} 行`}>{words} 字</span>
+      {mode === "preview" ? (
+        <>
+          <span>约 {Math.max(1, Math.ceil(words / 400))} 分钟</span>
+          {preview ? <ReadingProgress preview={preview} /> : null}
+        </>
+      ) : null}
+      {mode === "split" ? <span>{sync ? "同步滚动" : "独立滚动"}</span> : null}
+      {mode !== "preview" || dirty || saving ? (
+        <span>
+          {saveState({ dirty, filePath, isDesktop, savedAt, saving })}
         </span>
-        <span className="bg-muted/60 rounded-md px-1.5 py-0.5">{lines} 行</span>
-      </span>
+      ) : null}
     </footer>
   );
 };

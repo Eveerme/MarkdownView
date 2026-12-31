@@ -66,6 +66,7 @@ export const OutlineList = ({
 
   return (
     <nav
+      aria-label="篇内目录"
       className="subtle-scrollbar min-h-0 flex-1 overflow-y-auto px-1.5 pb-2"
       ref={nav}
     >
